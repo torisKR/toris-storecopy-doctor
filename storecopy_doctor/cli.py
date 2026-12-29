@@ -11,11 +11,13 @@ HELP = """StoreCopy Doctor: local marketplace copy draft checks
 
 Usage:
   python -B -m storecopy_doctor check PATH [--output text|json]
+  python -B -m storecopy_doctor check PATH --output html
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
 PATH identifies one explicit schema-versioned UTF-8 JSON manifest.
-The default output is text. Use --output json for machine-readable results.
+The default output is text. Use --output json for machine-readable results
+or --output html for a self-contained offline report.
 Use -- before a literal dash-leading path (or supply its relative path).
 
 Exit 0: no local findings; 1: local findings; 2: invalid input or output error.
@@ -54,7 +56,7 @@ def parse_arguments(argv):
                 output = args[index]
             else:
                 output = token.split("=", 1)[1]
-            if output not in ("text", "json"):
+            if output not in ("text", "json", "html"):
                 raise UsageError()
         elif not literal and token.startswith("-"):
             raise UsageError()
@@ -166,6 +168,10 @@ def main(argv=None):
             if output == "json":
                 payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
                            + "\n").encode("ascii")
+            elif output == "html":
+                from .html_report import render_html
+
+                payload = render_html(report).encode("utf-8")
             else:
                 payload = render_text(report).encode("utf-8")
             status = 1 if report["findings"] else 0

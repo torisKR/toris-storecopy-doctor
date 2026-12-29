@@ -23,7 +23,13 @@ python -B -m storecopy_doctor check examples/findings.json --output json
 python -B -m storecopy_doctor check my-store-copy.json
 ```
 
-`--output text`(기본값)는 사람이 읽기 쉬운 결과, `--output json`은 CI나 다른 로컬 도구에서 읽기 위한 결과입니다. 도구는 원본 파일을 수정하지 않고 표준 출력에만 보고서를 표시합니다.
+`--output text`(기본값)는 사람이 읽기 쉬운 결과, `--output json`은 CI나 다른 로컬 도구에서 읽기 위한 결과입니다. 시각적인 검토가 필요하다면 HTML 보고서를 명시적으로 선택하여 브라우저에서 로컬로 열어 보세요.
+
+```sh
+python -B -m storecopy_doctor check examples/findings.json --output html > ../storecopy-report.html
+```
+
+HTML에는 동일한 발견 사항과 모든 입력 필드의 측정값·로컬 예산이 표시됩니다. 좁은 화면에 대응하는 표, 키보드로 이동할 수 있는 섹션 링크, 밝은/어두운 모드와 인쇄 화면을 제공하며 스크립트나 외부 리소스는 없습니다. 원본 문구·경로도 포함하지 않습니다. 스토어 설명에 붙여 넣는 HTML이 아니라 로컬 검토용 보고서이며 종료 코드의 의미는 그대로입니다. 도구는 원본을 수정하지 않고 표준 출력에만 보고서를 표시합니다.
 
 ## 입력 구조
 
