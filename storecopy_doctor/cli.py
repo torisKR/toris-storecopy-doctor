@@ -1,6 +1,9 @@
 """Offline command-line interface; never echo draft copy or input paths."""
 
+import csv
+import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -39,6 +42,8 @@ Compare and compare-files optionally accept --fail-on after|new-or-worsened.
 The opt-in gate detects new finding identities, worsening retained measured
 limits and changed unscored details. Existing findings remain visible;
 a non-triggered gate does not mean the after draft is clean or approved.
+Check and check-files also support --output csv for metadata-only spreadsheet
+review (summary, field and finding rows; no copy, paths or free-text details).
 Plan-fastlane emits a JSON file map for explicit local metadata roots and
 required locale labels without reading text. Exit 0 means plan creation only;
 run check-files separately. No Fastlane execution or effective metadata inference.
@@ -88,7 +93,7 @@ def parse_arguments(argv):
                 output = args[index]
             else:
                 output = token.split("=", 1)[1]
-            if output not in ("text", "json", "html"):
+            if output not in ("text", "json", "html", "csv"):
                 raise UsageError()
         elif not literal and token.startswith("-"):
             raise UsageError()
@@ -226,6 +231,77 @@ def render_text(report):
     return "\n".join(lines) + "\n"
 
 
+# A fixed, metadata-only table. All permitted string cells begin with an
+# ASCII letter and contain only identifier characters. Do not expose diagnostic
+# prose or draft content, and do not rely on CSV quoting to neutralize formulas.
+_CSV_HEADER = (
+    "record_type", "csv_schema_version", "report_schema_version", "profile", "status",
+    "store_acceptance_checked", "store", "locale", "field", "peer_store", "peer_locale",
+    "field_state", "required", "present", "blank", "code_points", "utf16_units",
+    "utf8_bytes", "budget_unit", "min", "max", "finding_code",
+    "stores", "required_locales", "listings", "fields_measured", "name_pairs", "findings",
+)
+_CSV_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*", flags=re.ASCII)
+_CSV_FIELD_COLUMNS = ("required", "present", "blank", "code_points", "utf16_units",
+                      "utf8_bytes", "budget_unit", "min", "max")
+
+
+def _csv_cell(value):
+    if value is None:
+        return ""
+    if type(value) is bool:
+        return "true" if value else "false"
+    if type(value) is int and value >= 0:
+        return str(value)
+    if type(value) is str and _CSV_TOKEN.fullmatch(value) is not None:
+        return value
+    # Fail closed on an unexpected future value rather than transform it or
+    # emit a potentially interpreted spreadsheet cell.
+    raise ValueError("unsupported metadata-only CSV cell")
+
+
+def _csv_field(row):
+    state = "absent" if not row["present"] else "blank" if row["blank"] else "present"
+    return {"field_state": state, **{name: row[name] for name in _CSV_FIELD_COLUMNS}}
+
+
+def render_csv(report):
+    """Render a single-draft, content-free spreadsheet triage table."""
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=_CSV_HEADER, lineterminator="\n")
+    writer.writeheader()
+    common = {
+        "csv_schema_version": 1,
+        "report_schema_version": report["schema_version"],
+        "profile": report["profile"],
+        "status": report["status"],
+        "store_acceptance_checked": report["counting"]["store_acceptance_checked"],
+    }
+
+    def write(kind, values):
+        row = {"record_type": kind, **common, **values}
+        writer.writerow({key: _csv_cell(value) for key, value in row.items()})
+
+    write("summary", report["summary"])
+    fields = {}
+    for row in report["fields"]:
+        location = {name: row[name] for name in ("store", "locale", "field")}
+        measurements = _csv_field(row)
+        fields[(row["store"], row["locale"], row["field"])] = measurements
+        write("field", {**location, **measurements})
+    for finding in report["findings"]:
+        location = {name: finding[name] for name in
+                    ("store", "locale", "field", "peer_store", "peer_locale")}
+        if finding["field"] is None:
+            if finding["code"] != "MISSING_LOCALE":
+                raise ValueError("unsupported whole-listing CSV finding")
+            measurements = {"field_state": "listing_missing"}
+        else:
+            measurements = fields[(finding["store"], finding["locale"], finding["field"])]
+        write("finding", {**location, **measurements, "finding_code": finding["code"]})
+    return output.getvalue()
+
+
 def main(argv=None):
     try:
         command, path, output, fail_on = parse_arguments(sys.argv[1:] if argv is None else argv)
@@ -307,6 +383,8 @@ def main(argv=None):
                 from .html_report import render_html
 
                 payload = render_html(report).encode("utf-8")
+            elif output == "csv":
+                payload = render_csv(report).encode("ascii")
             else:
                 payload = render_text(report).encode("utf-8")
             status = 1 if report["findings"] else 0
