@@ -21,6 +21,7 @@ Usage:
   python -B -m storecopy_doctor plan-fastlane CONFIG
   python -B -m storecopy_doctor check-batch CONFIG [--output text|json]
   python -B -m storecopy_doctor compare-batch BEFORE AFTER [--output text|json]
+  python -B -m storecopy_doctor plan-handoff PATH --mode inline|files [--output text|json]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -54,6 +55,9 @@ has local findings; invalid input in any draft produces no batch summary.
 Compare-batch pairs explicit draft IDs with the same local scope per draft.
 The optional --fail-on after|new-or-worsened gate triggers if any pair triggers.
 After findings remain visible even when the regression gate does not trigger.
+Plan-handoff expands missing/blank required field slots into local tasks;
+original finding counts and exit status remain authoritative. Specify inline
+or files mode; task presence is not store readiness.
 """
 
 
@@ -69,10 +73,13 @@ def parse_arguments(argv):
                 ["compare-files", "--help"], ["compare-files", "-h"],
                 ["plan-fastlane", "--help"], ["plan-fastlane", "-h"],
                 ["check-batch", "--help"], ["check-batch", "-h"],
-                ["compare-batch", "--help"], ["compare-batch", "-h"]):
+                ["compare-batch", "--help"], ["compare-batch", "-h"],
+                ["plan-handoff", "--help"], ["plan-handoff", "-h"]):
         return "help", None, None, None
     if args == ["--version"]:
         return "version", None, None, None
+    if args and args[0] == "plan-handoff":
+        return parse_handoff_arguments(args)
     if args and args[0] == "plan-fastlane":
         paths = args[1:]
         literal = bool(paths and paths[0] == "--")
@@ -115,6 +122,42 @@ def parse_arguments(argv):
     if path is None:
         raise UsageError()
     return args[0], path, output or "text", None
+
+
+def parse_handoff_arguments(args):
+    path = mode = output = None
+    literal = False
+    index = 1
+    while index < len(args):
+        token = args[index]
+        if not literal and token == "--":
+            literal = True
+        elif not literal and (token == "--mode" or token.startswith("--mode=")
+                              or token == "--output" or token.startswith("--output=")):
+            option, separator, value = token.partition("=")
+            if not separator:
+                index += 1
+                if index == len(args):
+                    raise UsageError()
+                value = args[index]
+            if option == "--mode":
+                if mode is not None or value not in ("inline", "files"):
+                    raise UsageError()
+                mode = value
+            else:
+                if output is not None or value not in ("text", "json"):
+                    raise UsageError()
+                output = value
+        elif not literal and token.startswith("-"):
+            raise UsageError()
+        elif path is not None or not token:
+            raise UsageError()
+        else:
+            path = Path(token)
+        index += 1
+    if path is None or mode is None:
+        raise UsageError()
+    return "plan-handoff", path, output or "text", mode
 
 
 def parse_compare_arguments(args):
@@ -321,6 +364,28 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
+    elif command == "plan-handoff":
+        from .handoff import plan_handoff, render_handoff_text
+        from .parser import ManifestError, load_manifest
+
+        mode = fail_on  # Explicit handoff mode occupies the command-specific slot.
+        try:
+            loader = load_manifest
+            if mode == "files":
+                from .file_adapter import load_file_manifest
+
+                loader = load_file_manifest
+            report = plan_handoff(loader(path))
+            if output == "json":
+                payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
+            else:
+                payload = render_handoff_text(report).encode("utf-8")
+            status = 1 if report["status"] == "findings" else 0
+        except ManifestError as exc:
+            return error(f"Invalid handoff input: {exc}")
+        except Exception:
+            return error("Could not prepare the local handoff.")
     elif command == "compare-batch":
         from .batch_compare import compare_batch, render_batch_comparison_text
         from .parser import ManifestError

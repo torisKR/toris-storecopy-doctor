@@ -1,0 +1,40 @@
+{
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "ko-KR",
+        "en-US"
+      ],
+      "listings": {
+        "ko-KR": {
+          "app_name": "text/field-1.txt",
+          "short_description": "text/field-2.txt",
+          "full_description": "text/field-3.txt"
+        },
+        "ja-JP": {
+          "app_name": "text/field-4.txt"
+        }
+      }
+    },
+    "app_store": {
+      "required_locales": [
+        "ko",
+        "en-US"
+      ],
+      "release_type": "update",
+      "listings": {
+        "ko": {
+          "app_name": "text/field-5.txt",
+          "keywords": "text/field-6.txt"
+        }
+      }
+    }
+  },
+  "name_pairs": [
+    {
+      "google_play": "ko-KR",
+      "app_store": "ko"
+    }
+  ],
+  "file_schema_version": 1
+}

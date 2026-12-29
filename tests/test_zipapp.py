@@ -21,7 +21,7 @@ SOURCES = (
     "LICENSE", "storecopy_doctor/__init__.py", "storecopy_doctor/__main__.py",
     "storecopy_doctor/batch.py", "storecopy_doctor/batch_compare.py", "storecopy_doctor/cli.py", "storecopy_doctor/compare.py", "storecopy_doctor/fastlane_plan.py",
     "storecopy_doctor/file_adapter.py",
-    "storecopy_doctor/html_report.py", "storecopy_doctor/parser.py", "storecopy_doctor/policy.py",
+    "storecopy_doctor/handoff.py", "storecopy_doctor/html_report.py", "storecopy_doctor/parser.py", "storecopy_doctor/policy.py",
 )
 BOOTSTRAP = b"from storecopy_doctor.cli import main\n\nraise SystemExit(main())\n"
 ENTRIES = sorted((*SOURCES, "__main__.py"))
