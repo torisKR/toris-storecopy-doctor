@@ -1,0 +1,24 @@
+{
+  "fastlane_schema_version": 1,
+  "stores": {
+    "google_play": {
+      "metadata_path": "metadata/android",
+      "required_locales": [
+        "ko-KR"
+      ]
+    },
+    "app_store": {
+      "metadata_path": "metadata",
+      "required_locales": [
+        "ko"
+      ],
+      "release_type": "update"
+    }
+  },
+  "name_pairs": [
+    {
+      "google_play": "ko-KR",
+      "app_store": "ko"
+    }
+  ]
+}
