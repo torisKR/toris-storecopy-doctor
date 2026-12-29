@@ -40,13 +40,25 @@ class UniqueOption(argparse.Action):
 def arguments(argv):
     parser = Parser(description="Retain an offline StoreCopy report below a fresh runner temp directory.",
                     allow_abbrev=False)
-    parser.add_argument("--mode", required=True, choices=("inline", "files"), action=UniqueOption)
-    parser.add_argument("--input", required=True, action=UniqueOption, help="Explicit inline manifest or file map.")
+    parser.add_argument("--mode", required=True, choices=("inline", "files", "compare", "compare-files"),
+                        action=UniqueOption)
+    parser.add_argument("--input", action=UniqueOption, help="Explicit inline manifest or file map (single check).")
+    parser.add_argument("--before", action=UniqueOption, help="Explicit baseline manifest or file map (comparison).")
+    parser.add_argument("--after", action=UniqueOption, help="Explicit revised manifest or file map (comparison).")
+    parser.add_argument("--fail-on", choices=("after", "new-or-worsened"), action=UniqueOption,
+                        help="Comparison gate only; default after.")
     parser.add_argument("--runner-temp", required=True, action=UniqueOption, help="Existing trusted runner temporary directory.")
     parser.add_argument("--name", default="storecopy-preflight", action=UniqueOption, help="Fresh child directory ID.")
     parser.add_argument("--output", default="json", choices=("text", "json", "html"), action=UniqueOption)
     args = parser.parse_args(argv)
-    if not args.input or not args.runner_temp:
+    if not args.runner_temp:
+        raise PreflightError("Invalid preflight arguments. See --help.")
+    if args.mode in ("compare", "compare-files"):
+        if (args.input is not None or not args.before or not args.after
+                or args.output == "html"):
+            raise PreflightError("Invalid preflight arguments. See --help.")
+    elif (not args.input or args.before is not None or args.after is not None
+          or args.fail_on is not None):
         raise PreflightError("Invalid preflight arguments. See --help.")
     return args
 
@@ -132,11 +144,20 @@ def run(argv=None):
         target = output_directory(args.runner_temp, args.name)
         # Input paths are literal argv data, relative to the caller rather than
         # the source checkout. Do not resolve the leaf: the CLI owns link checks.
-        source = Path(args.input).absolute()
-        command = "check" if args.mode == "inline" else "check-files"
+        if args.mode in ("compare", "compare-files"):
+            command = args.mode
+            sources = [args.before, args.after]
+        else:
+            command = "check" if args.mode == "inline" else "check-files"
+            sources = [args.input]
+        child_args = [sys.executable, "-B", "-m", "storecopy_doctor", command,
+                      "--output", args.output]
+        if args.fail_on is not None:
+            child_args.extend(("--fail-on", args.fail_on))
+        child_args.append("--")
+        child_args.extend(str(Path(source).absolute()) for source in sources)
         child = subprocess.run(
-            [sys.executable, "-B", "-m", "storecopy_doctor", command,
-             "--output", args.output, "--", str(source)],
+            child_args,
             cwd=ROOT, capture_output=True, timeout=120, check=False,
         )
         if child.returncode == 2:
