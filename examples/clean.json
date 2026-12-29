@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "en-US",
+        "ko-KR"
+      ],
+      "listings": {
+        "en-US": {
+          "app_name": "Sandstar Notes",
+          "short_description": "A small notebook for daily ideas.",
+          "full_description": "Write down plans, ideas, and quick reminders.\nOrganize a quiet daily list."
+        },
+        "ko-KR": {
+          "app_name": "모래별 노트",
+          "short_description": "하루의 생각을 모으는 작은 노트",
+          "full_description": "계획과 아이디어를 기록하세요.\n오늘의 작은 목록을 정리합니다."
+        }
+      }
+    },
+    "app_store": {
+      "release_type": "update",
+      "required_locales": [
+        "en-US",
+        "ko"
+      ],
+      "listings": {
+        "en-US": {
+          "app_name": "Sandstar Notes",
+          "subtitle": "Daily ideas, simply kept",
+          "description": "Keep a small list of plans and ideas.\nA simple place for everyday notes.",
+          "keywords": "notes,daily,ideas,list,notebook",
+          "promotional_text": "Find a little space for today's ideas.",
+          "whats_new": "Improved note spacing and labels."
+        },
+        "ko": {
+          "app_name": "모래별 노트",
+          "description": "하루의 계획과 생각을 기록하는 작은 노트입니다.",
+          "keywords": "노트,기록,메모,하루",
+          "whats_new": "노트 간격과 표시를 개선했습니다."
+        }
+      }
+    }
+  },
+  "name_pairs": [
+    {
+      "google_play": "en-US",
+      "app_store": "en-US"
+    },
+    {
+      "google_play": "ko-KR",
+      "app_store": "ko"
+    }
+  ]
+}
