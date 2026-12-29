@@ -1,0 +1,15 @@
+{
+  "batch_schema_version": 1,
+  "drafts": [
+    {
+      "id": "puzzle",
+      "mode": "inline",
+      "path": "apps/puzzle/draft.json"
+    },
+    {
+      "id": "planner",
+      "mode": "inline",
+      "path": "apps/planner/draft.json"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "file_schema_version": 1,
+  "stores": {
+    "app_store": {
+      "required_locales": [
+        "ko"
+      ],
+      "release_type": "initial",
+      "listings": {
+        "ko": {
+          "app_name": "name.txt",
+          "description": "description.txt"
+        }
+      }
+    }
+  }
+}

@@ -20,6 +20,7 @@ Usage:
   python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor plan-fastlane CONFIG
   python -B -m storecopy_doctor check-batch CONFIG [--output text|json]
+  python -B -m storecopy_doctor compare-batch BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -50,6 +51,9 @@ required locale labels without reading text. Exit 0 means plan creation only;
 run check-files separately. No Fastlane execution or effective metadata inference.
 Check-batch summarizes 1 to 8 explicit local drafts. Exit 1 means any draft
 has local findings; invalid input in any draft produces no batch summary.
+Compare-batch pairs explicit draft IDs with the same local scope per draft.
+The optional --fail-on after|new-or-worsened gate triggers if any pair triggers.
+After findings remain visible even when the regression gate does not trigger.
 """
 
 
@@ -64,7 +68,8 @@ def parse_arguments(argv):
                 ["check-files", "--help"], ["check-files", "-h"],
                 ["compare-files", "--help"], ["compare-files", "-h"],
                 ["plan-fastlane", "--help"], ["plan-fastlane", "-h"],
-                ["check-batch", "--help"], ["check-batch", "-h"]):
+                ["check-batch", "--help"], ["check-batch", "-h"],
+                ["compare-batch", "--help"], ["compare-batch", "-h"]):
         return "help", None, None, None
     if args == ["--version"]:
         return "version", None, None, None
@@ -76,9 +81,9 @@ def parse_arguments(argv):
         if len(paths) != 1 or not paths[0] or (not literal and paths[0].startswith("-")):
             raise UsageError()
         return "plan-fastlane", Path(paths[0]), None, None
-    if not args or args[0] not in ("check", "compare", "check-files", "compare-files", "check-batch"):
+    if not args or args[0] not in ("check", "compare", "check-files", "compare-files", "check-batch", "compare-batch"):
         raise UsageError()
-    if args[0] in ("compare", "compare-files"):
+    if args[0] in ("compare", "compare-files", "compare-batch"):
         return parse_compare_arguments(args)
     path = output = None
     literal = False
@@ -316,6 +321,22 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
+    elif command == "compare-batch":
+        from .batch_compare import compare_batch, render_batch_comparison_text
+        from .parser import ManifestError
+
+        try:
+            report = compare_batch(path[0], path[1], fail_on)
+            if output == "json":
+                payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
+            else:
+                payload = render_batch_comparison_text(report).encode("ascii")
+            status = report["gate"]["exit_code"]
+        except ManifestError as exc:
+            return error(f"Invalid batch comparison: {exc}")
+        except Exception:
+            return error("Could not prepare the local batch comparison.")
     elif command == "check-batch":
         from .batch import check_batch, render_batch_text
         from .parser import ManifestError

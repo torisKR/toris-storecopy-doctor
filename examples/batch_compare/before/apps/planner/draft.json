@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "ko-KR"
+      ],
+      "listings": {
+        "ko-KR": {
+          "app_name": "기기기기기기기기기기기기기기기기기기기기기기기기기기기기기기기",
+          "short_description": "하루를 작은 메모로 남겨요."
+        }
+      }
+    }
+  }
+}
