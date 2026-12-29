@@ -21,7 +21,13 @@ The first example exits **0** (4 listings, 16 measured fields, no findings); the
 python -B -m storecopy_doctor check my-store-copy.json --output json
 ```
 
-The default output is readable text. Choose JSON for CI or your own report processing. The tool emits to stdout and never edits the source file; redirect stdout yourself only if you want to keep a report.
+The default output is readable text. Choose JSON for CI or your own report processing. For a visual local review, explicitly choose a self-contained HTML report and open the redirected file in a browser:
+
+```sh
+python -B -m storecopy_doctor check examples/findings.json --output html > ../storecopy-report.html
+```
+
+The HTML report retains the same findings, exact field counts and local budget rules, including absent and blank fields. It provides responsive tables, keyboard-accessible section navigation, light/dark appearance and a print view. It contains no scripts, external resources, original copy or input path. This is a report for your own review, not HTML to paste into a store description. Exit codes are unchanged. The tool emits to stdout and never edits the source file; redirect stdout yourself only if you want to keep a report outside the input.
 
 ## Your local input
 
