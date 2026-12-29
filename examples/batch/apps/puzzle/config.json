@@ -1,0 +1,19 @@
+{
+  "file_schema_version": 1,
+  "stores": {
+    "app_store": {
+      "required_locales": [
+        "ko",
+        "en-US"
+      ],
+      "release_type": "update",
+      "listings": {
+        "ko": {
+          "app_name": "name.txt",
+          "description": "description.txt",
+          "keywords": "keywords.txt"
+        }
+      }
+    }
+  }
+}
