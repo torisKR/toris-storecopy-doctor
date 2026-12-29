@@ -175,6 +175,108 @@ def compare_manifests(before, after):
     }
 
 
+def _identity(finding):
+    return {key: finding[key] for key in
+            ("code", "store", "locale", "field", "peer_store", "peer_locale")}
+
+
+def with_regression_gate(report):
+    """Add an explicit local comparison gate to a freshly built report.
+
+    The default report is untouched. A retained limit uses its exact local
+    budget unit, not contextual counters or diagnostic string parsing.
+    Other retained predicates do not have a measured severity: unchanged
+    details remain visible and any changed detail is conservatively flagged.
+    """
+    fields = {_field_key(row): row for row in report["fields"]}
+    worsened = []
+    changed_unscored = []
+    not_worsened = 0
+    unscored_unchanged = 0
+    for finding in report["findings"]["retained"]:
+        code = finding["code"]
+        if code in ("OVER_LIMIT", "UNDER_LIMIT"):
+            row = fields[_field_key(finding)]
+            unit = row["budget_unit"]
+            before_value = row["before"][unit]
+            after_value = row["after"][unit]
+            if code == "OVER_LIMIT":
+                before_distance = before_value - row["max"]
+                after_distance = after_value - row["max"]
+            else:
+                before_distance = row["min"] - before_value
+                after_distance = row["min"] - after_value
+            if before_distance <= 0 or after_distance <= 0:
+                # These are internally generated retained limit findings: an
+                # inconsistent model should not silently pass the opt-in gate.
+                raise ValueError("inconsistent retained limit distance")
+            if after_distance > before_distance:
+                worsened.append({
+                    **_identity(finding),
+                    "budget_unit": unit,
+                    "before_distance": before_distance,
+                    "after_distance": after_distance,
+                    "distance_increase": after_distance - before_distance,
+                })
+            else:
+                not_worsened += 1
+        elif finding["before_detail"] != finding["after_detail"]:
+            changed_unscored.append(_identity(finding))
+        else:
+            unscored_unchanged += 1
+
+    new_count = report["summary"]["new_findings"]
+    triggers = new_count + len(worsened) + len(changed_unscored)
+    return {
+        **report,
+        "gate": {
+            "basis": "new-or-worsened",
+            "exit_code": int(triggers > 0),
+            "after_findings": report["summary"]["after_findings"],
+            "new_findings": new_count,
+            "worsened_retained_limits": len(worsened),
+            "retained_limits_not_worsened": not_worsened,
+            "changed_unscored_retained": len(changed_unscored),
+            "unchanged_unscored_retained": unscored_unchanged,
+            "triggering_findings": triggers,
+            "worsened_limits": worsened,
+            "changed_unscored_details": changed_unscored,
+        },
+    }
+
+
+def _gate_lines(gate):
+    lines = [
+        "",
+        "Local exit gate: new-or-worsened (opt-in).",
+        f"Gate exit code: {gate['exit_code']} ({gate['triggering_findings']} triggering findings).",
+        f"  New finding identities: {gate['new_findings']}",
+        f"  Worsened retained measured limits: {gate['worsened_retained_limits']}",
+        f"  Retained measured limits not worsened: {gate['retained_limits_not_worsened']}",
+        f"  Unscored retained findings with changed details: {gate['changed_unscored_retained']}",
+        f"  Unscored retained findings with unchanged details: {gate['unchanged_unscored_retained']}",
+        f"  All after local findings (still reported below): {gate['after_findings']}",
+        "Unscored findings have no measured severity; unchanged details do not establish unchanged copy or unchanged severity.",
+        "Gate exit 0 means no triggers under this gate, not a clean draft or store approval.",
+    ]
+    for row in gate["worsened_limits"]:
+        location = f"{row['store']} / {row['locale']} / {row['field']}"
+        unit = "code points" if row["budget_unit"] == "code_points" else "UTF-8 bytes"
+        lines.append(
+            f"  [{row['code']}] {location}: limit distance "
+            f"{row['before_distance']} -> {row['after_distance']} {unit} "
+            f"(+{row['distance_increase']})."
+        )
+    for row in gate["changed_unscored_details"]:
+        location = f"{row['store']} / {row['locale']}"
+        if row["field"] is not None:
+            location += f" / {row['field']}"
+        if row["peer_store"] is not None:
+            location += f" (peer: {row['peer_store']} / {row['peer_locale']})"
+        lines.append(f"  [{row['code']}] {location}: diagnostic detail changed; no numeric severity score.")
+    return lines
+
+
 def _signed(number):
     if number is None:
         return "n/a"
@@ -208,9 +310,10 @@ def render_comparison_text(report):
         f"removed: {s['removed_findings']}; retained: {s['retained_findings']}.",
         f"Listing presence changed: {s['listing_presence_changed']} of {s['listing_rows']}.",
         f"Field measurements/state changed: {s['field_measurement_changed']} of {s['field_rows']}.",
-        "",
-        "Comparison scope:",
     ]
+    if "gate" in report:
+        lines.extend(_gate_lines(report["gate"]))
+    lines.extend(("", "Comparison scope:"))
     for store, section in report["scope"]["stores"].items():
         release = (f"; effective release type: {section['release_type']}"
                    if "release_type" in section else "")

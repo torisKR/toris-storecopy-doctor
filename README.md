@@ -78,7 +78,7 @@ python -B -m storecopy_doctor compare examples/findings.json examples/clean.json
 python -B -m storecopy_doctor compare examples/findings.json examples/clean.json --output json
 ```
 
-This example reports 10 before findings, 0 after findings, 10 removed, 0 new and 0 retained, with one restored required listing and 12 changed field measurement/state rows out of 18. It exits **0** because the later draft has no local findings. Reversing the two arguments exits **1**. Comparison exit codes are about the **after** draft: 0 = no local findings, 1 = local findings, 2 = invalid input, incompatible comparison scope or output error. Exit 0 does not mean equal text, improved content or store approval.
+This example reports 10 before findings, 0 after findings, 10 removed, 0 new and 0 retained, with one restored required listing and 12 changed field measurement/state rows out of 18. It exits **0** because the later draft has no local findings. Reversing the two arguments exits **1**. By default comparison exit codes are about the **after** draft: 0 = no local findings, 1 = local findings, 2 = invalid input, incompatible comparison scope or output error. Exit 0 does not mean equal text, improved content or store approval.
 
 The two inputs must be explicit schema-version-1 manifests, each within the same input limits as `check`. Do not pass generated JSON reports or directories. They must configure the same stores, required locale label sets, additional supplied locale label sets, effective App Store release type and explicit name-pair sets. List and object order do not matter. Omitted App Store release type is equivalent to `initial` for this local profile; omitted and empty name-pair sets are equivalent. A scope mismatch refuses the comparison atomically (exit 2, no report) and describes the category of mismatch. Use separate checks if the scope itself changed. Missing required listings may appear or disappear within that scope.
 
@@ -106,6 +106,28 @@ The fictional before map has four local findings: an over-limit Google Play name
 Both inputs must be `file_schema_version: 1` maps, with the same limits and path rules as `check-files`. An inline manifest or a generated report is not a file map. Each map resolves its text files below its **own** physical configuration directory (the two directories may differ). The 4 MiB configuration and 4 MiB aggregate referenced-text limits apply independently to each map. The existing local comparison scope rules above still apply to the loaded drafts; file names and mapping order do not define scope. Use trusted, quiescent local snapshots and keep unchanged files accessible until comparison finishes.
 
 Each input is independently validated and loaded in memory. Both must succeed before any comparison report is produced, so even a late invalid file results in exit 2 and empty stdout; safe diagnostics identify the before/after configuration and, where applicable, the validated field location. Scope mismatches use the existing comparison diagnostic. No intermediate manifest, original copy, input file paths or cross-draft content equality are emitted. Default text or opt-in JSON has the same bytes as an equivalent inline `compare`; HTML is not a comparison output. This does not verify app identity, store eligibility or acceptance.
+
+### Optional local regression gate for gradual cleanup
+
+When a team already has known local findings, an explicit `--fail-on new-or-worsened` option on `compare` or `compare-files` can check for new findings or a strictly worsening measured limit without requiring the entire draft to be clean in that commit. It does not replace checking the final draft or the real store console.
+
+```sh
+python -B -m storecopy_doctor compare examples/gate/before.json examples/gate/improved.json --fail-on new-or-worsened
+python -B -m storecopy_doctor compare examples/gate/before.json examples/gate/worsened.json --fail-on new-or-worsened --output json
+python -B -m storecopy_doctor compare-files examples/files/before.json examples/files/before.json --fail-on new-or-worsened
+```
+
+The fictional before/improved/worsened drafts each have two local findings: an over-limit name and a missing full description. The improved name moves from 33 to 31 code points (distance above the local limit of 30 decreases from 3 to 1), so the **gate exit is 0** even though after status remains findings and both findings are still reported. The worsened name moves to 34 (distance increases from 3 to 4), so the **gate exit is 1** despite having no new finding identity. Comparing the file map to itself gives gate exit 0 with its four after findings still visible. Without the option, or with explicit `--fail-on after`, all three comparisons exit 1 and emit the unchanged original comparison report.
+
+The opt-in exit gate triggers on:
+
+- A new finding identity (the existing code/store/locale/field/peer identity).
+- A retained `OVER_LIMIT` or `UNDER_LIMIT` whose distance beyond the local maximum or below the local minimum increases strictly. It uses the field's actual local budget unit (code points, or UTF-8 bytes for App Store keywords), not contextual counts, and does not parse diagnostic prose. Equality or improvement does not trigger this numeric condition.
+- A retained unscored finding whose diagnostic detail changes. This conservative fallback requests review; it does not claim worsening severity. Current nonnumeric findings have fixed details, and the gate does not measure their severity, frequency, meaning or content changes. Unchanged unscored details are counted and fully reported, not treated as cleared issues.
+
+The explicit gate returns 1 for any trigger, 0 for no trigger, and 2 for invalid input, incompatible scope or output errors (no partial report on invalid input). It never changes the underlying after status, field measurements, or new/removed/retained finding lists. Opt-in JSON adds a separate `gate` object with `basis`, `exit_code`, all after/new counts, retained-limit and unscored counts, `triggering_findings`, measured `worsened_limits` distances, and any `changed_unscored_details` identities; text gives the same gate basis and counts. Ordinary comparison output remains byte-for-byte unchanged, and the single-draft commands and the CI single-draft wrapper below do not accept this option.
+
+**Gate exit 0 is not a clean report or approval.** It only says that this bounded local comparison did not trigger the opt-in gate. Other retained local findings still need attention, and unchanged counts/details do not establish unchanged wording, quality or harm. Use the regular after-draft check before submission and review actual store requirements separately.
 
 ## CI preflight with a retained report
 
