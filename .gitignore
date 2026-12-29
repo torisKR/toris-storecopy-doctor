@@ -5,3 +5,6 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+
+# Generated portable archive (build locally, do not commit).
+*.pyz
