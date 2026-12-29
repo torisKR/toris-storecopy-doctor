@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "app_store": {
+      "required_locales": [
+        "ko"
+      ],
+      "release_type": "initial",
+      "listings": {
+        "ko": {
+          "app_name": "달빛 퍼즐",
+          "description": "작은 퍼즐을 완성하며 달을 탐험하세요.",
+          "keywords": "퍼즐,달"
+        }
+      }
+    }
+  }
+}

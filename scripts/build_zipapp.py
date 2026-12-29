@@ -19,6 +19,7 @@ SOURCES = (
     "storecopy_doctor/__init__.py",
     "storecopy_doctor/__main__.py",
     "storecopy_doctor/batch.py",
+    "storecopy_doctor/batch_compare.py",
     "storecopy_doctor/cli.py",
     "storecopy_doctor/compare.py",
     "storecopy_doctor/fastlane_plan.py",
