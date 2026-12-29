@@ -34,6 +34,10 @@ Check-files reads a separate explicit JSON configuration of relative text
 files below its parent directory; no discovery or normalization.
 Compare-files compares two of these explicit file configurations using
 the same local comparison scope and after-status exit codes as compare.
+Compare and compare-files optionally accept --fail-on after|new-or-worsened.
+The opt-in gate detects new finding identities, worsening retained measured
+limits and changed unscored details. Existing findings remain visible;
+a non-triggered gate does not mean the after draft is clean or approved.
 """
 
 
@@ -47,9 +51,9 @@ def parse_arguments(argv):
                 ["compare", "--help"], ["compare", "-h"],
                 ["check-files", "--help"], ["check-files", "-h"],
                 ["compare-files", "--help"], ["compare-files", "-h"]):
-        return "help", None, None
+        return "help", None, None, None
     if args == ["--version"]:
-        return "version", None, None
+        return "version", None, None, None
     if not args or args[0] not in ("check", "compare", "check-files", "compare-files"):
         raise UsageError()
     if args[0] in ("compare", "compare-files"):
@@ -82,12 +86,12 @@ def parse_arguments(argv):
         index += 1
     if path is None:
         raise UsageError()
-    return args[0], path, output or "text"
+    return args[0], path, output or "text", None
 
 
 def parse_compare_arguments(args):
     paths = []
-    output = None
+    output = fail_on = None
     literal = False
     index = 1
     while index < len(args):
@@ -106,6 +110,18 @@ def parse_compare_arguments(args):
                 output = token.split("=", 1)[1]
             if output not in ("text", "json"):
                 raise UsageError()
+        elif not literal and (token == "--fail-on" or token.startswith("--fail-on=")):
+            if fail_on is not None:
+                raise UsageError()
+            if token == "--fail-on":
+                index += 1
+                if index == len(args):
+                    raise UsageError()
+                fail_on = args[index]
+            else:
+                fail_on = token.split("=", 1)[1]
+            if fail_on not in ("after", "new-or-worsened"):
+                raise UsageError()
         elif not literal and token.startswith("-"):
             raise UsageError()
         elif len(paths) == 2 or not token:
@@ -115,7 +131,7 @@ def parse_compare_arguments(args):
         index += 1
     if len(paths) != 2:
         raise UsageError()
-    return args[0], tuple(paths), output or "text"
+    return args[0], tuple(paths), output or "text", fail_on or "after"
 
 
 def write_bytes(stream, payload):
@@ -199,7 +215,7 @@ def render_text(report):
 
 def main(argv=None):
     try:
-        command, path, output = parse_arguments(sys.argv[1:] if argv is None else argv)
+        command, path, output, fail_on = parse_arguments(sys.argv[1:] if argv is None else argv)
     except UsageError:
         return error("Invalid arguments. See --help.")
     if command == "help":
@@ -207,7 +223,7 @@ def main(argv=None):
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
     elif command in ("compare", "compare-files"):
-        from .compare import ScopeError, compare_manifests, render_comparison_text
+        from .compare import ScopeError, compare_manifests, render_comparison_text, with_regression_gate
         from .parser import ManifestError, load_manifest
 
         loader = load_manifest
@@ -232,12 +248,16 @@ def main(argv=None):
             return error(f"Could not read the after {input_label}.")
         try:
             report = compare_manifests(before, after)
+            if fail_on == "new-or-worsened":
+                report = with_regression_gate(report)
             if output == "json":
                 payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
                            + "\n").encode("ascii")
             else:
                 payload = render_comparison_text(report).encode("utf-8")
             status = 1 if report["status"] == "findings" else 0
+            if fail_on == "new-or-worsened":
+                status = report["gate"]["exit_code"]
         except ScopeError as exc:
             return error(f"Invalid comparison: {exc}")
         except Exception:

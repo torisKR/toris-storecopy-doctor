@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "en-US"
+      ],
+      "listings": {
+        "en-US": {
+          "app_name": "Starlight Notes Daily Planner Plus",
+          "short_description": "Quick notes"
+        }
+      }
+    }
+  }
+}
