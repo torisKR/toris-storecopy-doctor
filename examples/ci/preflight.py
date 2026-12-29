@@ -49,13 +49,13 @@ def arguments(argv):
                         help="Comparison gate only; default after.")
     parser.add_argument("--runner-temp", required=True, action=UniqueOption, help="Existing trusted runner temporary directory.")
     parser.add_argument("--name", default="storecopy-preflight", action=UniqueOption, help="Fresh child directory ID.")
-    parser.add_argument("--output", default="json", choices=("text", "json", "html"), action=UniqueOption)
+    parser.add_argument("--output", default="json", choices=("text", "json", "html", "csv"), action=UniqueOption)
     args = parser.parse_args(argv)
     if not args.runner_temp:
         raise PreflightError("Invalid preflight arguments. See --help.")
     if args.mode in ("compare", "compare-files"):
         if (args.input is not None or not args.before or not args.after
-                or args.output == "html"):
+                or args.output in ("html", "csv")):
             raise PreflightError("Invalid preflight arguments. See --help.")
     elif (not args.input or args.before is not None or args.after is not None
           or args.fail_on is not None):
@@ -102,7 +102,7 @@ def publish(target, output, payload):
     except OSError:
         raise PreflightError("Could not create a fresh report directory.") from None
     temporary = target / ".report.tmp"
-    final = target / ("report." + {"text": "txt", "json": "json", "html": "html"}[output])
+    final = target / ("report." + {"text": "txt", "json": "json", "html": "html", "csv": "csv"}[output])
     try:
         with temporary.open("xb") as stream:
             if stream.write(payload) != len(payload):
