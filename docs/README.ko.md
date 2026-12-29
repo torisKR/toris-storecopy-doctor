@@ -89,6 +89,29 @@ python -B -m storecopy_doctor compare-files examples/files/before.json examples/
 
 두 설정 및 모든 참조 파일을 성공적으로 읽고 검증해야 보고서가 출력됩니다. 나중에 읽는 파일에서 문제가 생겨도 이전/이후 구분과 검증한 필드 위치를 표시하되 원문과 파일 경로는 포함하지 않고, 종료 코드 2와 빈 표준 출력만 반환합니다. 비교 범위가 다르면 기존 범위 불일치 진단을 사용합니다. 인라인 초안이나 생성된 보고서를 파일 매핑으로 섞어 입력할 수 없습니다. 중간 파일을 만들지 않으며 같은 인라인 초안의 `compare`와 텍스트(기본값)/JSON 출력이 일치합니다. HTML 비교는 지원하지 않습니다. 실제 문구의 동일성이나 스토어 승인 여부를 판단하지 않습니다.
 
+## CI 사전 검사 및 보고서 보관
+
+발견 사항으로 CI 검사가 실패하더라도 보고서가 필요하다면 [소스 기반 래퍼](../examples/ci/preflight.py)를 사용하세요. 기존 `check` 또는 `check-files` 명령을 인수를 그대로 전달해 실행하고 종료 코드를 유지합니다. 신뢰할 수 있는 소스 체크아웃에서 현재 작업 폴더와 소스 외부의 임시 폴더를 지정합니다.
+
+```sh
+temp_root="$(mktemp -d)"
+python -B examples/ci/preflight.py --mode inline --input examples/clean.json --runner-temp "$temp_root" --name clean --output json
+python -B examples/ci/preflight.py --mode files --input examples/files/config.json --runner-temp "$temp_root" --name files --output html
+```
+
+예시는 각각 임시 폴더 아래 `clean/report.json`, `files/report.html`을 만듭니다. `examples/findings.json`을 `inline` 모드와 새로운 `--name findings`로 실행하면 발견 사항이 있어 종료 코드 1이지만 보고서를 보관합니다.
+
+- 입력 위치는 실행한 폴더 기준 상대 경로나 명시적 절대 경로입니다. 기존 검사기의 입력 검증 규칙을 그대로 따릅니다. 원본 수정, 자동 탐색, 외부 조회나 배포는 하지 않습니다.
+- 임시 폴더는 소스 및 실행 폴더와 분리된 기존의 절대 경로 일반 디렉터리여야 합니다. 새 하위 폴더 ID는 소문자 ASCII 영문으로 시작하며 영문·숫자·하이픈 1~48자, Windows 예약 이름은 금지합니다. 동일 이름의 폴더·파일·링크가 있으면 거부하고 동시 실행에서도 한 번만 새 폴더를 만들 수 있습니다. 수정 중인 적대적 디렉터리를 위한 보안 샌드박스는 아닙니다.
+- 출력은 JSON(기본값), 텍스트 또는 HTML이고 파일명은 `report.json`, `report.txt`, `report.html`로 고정됩니다. 기존 CLI 보고서 바이트와 동일하며 완전한 종료 코드 0/1 결과를 임시 파일에 저장한 뒤 원자적으로 공개합니다. 잘못된 입력(2)은 보고서를 만들지 않습니다. 래퍼 인수, 임시 폴더, 시간 초과 및 쓰기 실패도 종료 코드 2입니다. 이전 파일은 덮어쓰지 않습니다.
+- 현재 Python과 체크아웃한 소스를 사용하고 의존성 설치, 임의 명령 평가, 별도 원격 브랜치 가져오기나 스토어 심사 수행을 하지 않습니다.
+
+[GitHub Actions 예시](../examples/ci/storecopy-preflight.yml)는 고정 커밋의 checkout/setup-python/[upload-artifact v4.6.2](https://github.com/actions/upload-artifact/tree/ea165f8d65b6e75b540449e92b4886f43607fa02)를 사용합니다. 신뢰할 수 있는 `main` 푸시 또는 `main`에서 수동 실행하고, 저장소 권한은 읽기 전용이며 체크아웃 자격 증명을 보관하지 않습니다. 예시 파일을 신뢰하는 소스의 `.github/workflows/storecopy-preflight.yml`에 복사하여 모드와 입력을 자신의 허용된 초안으로 수정하세요. 다른 프로젝트에 소스를 포함했다면 래퍼 경로를 해당 신뢰된 소스로 지정하세요. 검증되지 않은 소스를 권한 있는 자격 증명으로 실행하지 마세요.
+
+워크플로 검사 단계는 실제 종료 코드를 기록하고 동일한 코드로 종료합니다(`continue-on-error` 없음). 취소되지 않은 종료 코드 0 또는 1에서만 업로드 단계가 실행되어, 로컬 발견 사항 때문에 작업이 실패해도 보고서는 보관합니다. 종료 코드 2에서는 업로드하지 않습니다. 예시는 러너 임시 폴더의 고정 보고서 파일 하나만 7일간 저장하며 초안이나 프로젝트를 업로드하지 않습니다. 원문은 제외하지만 언어·필드·측정값 정보는 포함되므로 허가된 저장소/아티팩트 독자에게만 보관하세요. 아티팩트 업로드는 명시적으로 설정한 별도 GitHub Actions 동작이며, 스토어 제출이나 승인과 무관합니다.
+
+기존 전체 테스트는 실제 래퍼를 검사하고 POSIX Bash 환경에서는 예시 워크플로 셸 블록과 임시 러너 경로·아티팩트 보관 조건을 로컬에서 재현합니다. 로컬 테스트를 실제 호스팅 업로드 실행으로 간주하지 않습니다.
+
 ## 입력 구조
 
 입력은 UTF-8 JSON 파일 하나입니다. `schema_version`은 정수 1이고 `stores`에는 `google_play`, `app_store` 중 하나 또는 둘 모두를 사용할 수 있습니다.

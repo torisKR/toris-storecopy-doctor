@@ -1,0 +1,46 @@
+# Copy to .github/workflows/storecopy-preflight.yml in a trusted source checkout.
+name: StoreCopy local listing preflight
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the trusted event revision without retained credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Run local listing preflight
+        id: storecopy
+        shell: bash
+        env:
+          STORECOPY_MODE: files
+          STORECOPY_INPUT: examples/files/config.json
+        run: |
+          set +e
+          python -B examples/ci/preflight.py --mode="$STORECOPY_MODE" --input="$STORECOPY_INPUT" --runner-temp="$RUNNER_TEMP" --name=storecopy-preflight --output=json
+          status=$?
+          set -e
+          printf 'exit-code=%s\n' "$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Retain the local report even when findings fail the check
+        if: ${{ !cancelled() && (steps.storecopy.outputs['exit-code'] == '0' || steps.storecopy.outputs['exit-code'] == '1') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: storecopy-preflight
+          path: ${{ runner.temp }}/storecopy-preflight/report.json
+          if-no-files-found: error
+          retention-days: 7

@@ -107,6 +107,29 @@ Both inputs must be `file_schema_version: 1` maps, with the same limits and path
 
 Each input is independently validated and loaded in memory. Both must succeed before any comparison report is produced, so even a late invalid file results in exit 2 and empty stdout; safe diagnostics identify the before/after configuration and, where applicable, the validated field location. Scope mismatches use the existing comparison diagnostic. No intermediate manifest, original copy, input file paths or cross-draft content equality are emitted. Default text or opt-in JSON has the same bytes as an equivalent inline `compare`; HTML is not a comparison output. This does not verify app identity, store eligibility or acceptance.
 
+## CI preflight with a retained report
+
+Use the small [source wrapper](examples/ci/preflight.py) if a CI job should retain a draft report even when local findings fail the job. It runs the existing `check` or `check-files` entry point with literal arguments, and preserves its exit status. From a trusted source checkout, with an existing temporary directory outside both the source and the current working directory:
+
+```sh
+temp_root="$(mktemp -d)"
+python -B examples/ci/preflight.py --mode inline --input examples/clean.json --runner-temp "$temp_root" --name clean --output json
+python -B examples/ci/preflight.py --mode files --input examples/files/config.json --runner-temp "$temp_root" --name files --output html
+```
+
+The successful calls create exactly `<temp_root>/clean/report.json` and `<temp_root>/files/report.html`. An intentional findings example is `--mode inline --input examples/findings.json --name findings` with the same temp root. It exits 1 and retains its report. Keep distinct fresh IDs for separate calls.
+
+- The input path is relative to the caller's working directory, or explicit absolute. The original CLI still validates it. The wrapper only reads the configured source or file map; no compare mode, discovery, deployment, rewriting or network request is added.
+- Supply an existing absolute, ordinary, trusted runner temp directory separate from your checkout/caller. The directory ID is 1–48 lowercase ASCII letters/digits/hyphens, starts with a letter, and cannot be a Windows reserved device name. The child must not exist (even as a link). The wrapper creates it exclusively; simultaneous uses of the same ID cannot both succeed. Do not reuse a stale ID or allow untrusted concurrent modifications of the temp root. This is not a hostile-filesystem sandbox.
+- Choose `--output json` (default), `text` or `html`; the only published file is `report.json`, `report.txt` or `report.html`. The bytes are exactly the existing CLI report. It is written to a temporary file and atomically published only after a complete exit 0/1 report. Invalid input (exit 2) creates no report. Wrapper argument, runner-path, timeout or write failures also exit 2. A stale prior report is never overwritten or treated as the new report.
+- The wrapper uses the current Python executable and this checked-out source, without installing dependencies, evaluating input as commands or checking out another revision. Use a trusted, quiescent runner environment. Exit 0/1 is the same local draft check, not store acceptance.
+
+A copyable [GitHub Actions workflow](examples/ci/storecopy-preflight.yml) uses the existing pinned checkout/setup-python actions and pinned [upload-artifact v4.6.2](https://github.com/actions/upload-artifact/tree/ea165f8d65b6e75b540449e92b4886f43607fa02). It runs on trusted `main` pushes or a manual dispatch on `main`, with read-only repository permissions and no retained checkout credentials, and does not check out a ref from a user input. Copy it to `.github/workflows/storecopy-preflight.yml` in a trusted source checkout; change the explicit mode/input to your own authorized draft. If the source is vendored, adjust the script path to that trusted source. Do not run an untrusted replacement of the source with privileged credentials.
+
+The workflow's preflight step records the numeric exit status and exits with that same status (no continue-on-error). Its retention step runs when not cancelled and the status is 0 or 1, even if findings made the job fail. Status 2 skips report upload. The example uploads only the fixed report file from the runner temp directory for seven days, not the input or project. Reports omit draft copy, but include locale/field identifiers and measurements; only retain them where the repository/artifact audience is authorized. The scanner remains offline; artifact storage is a separate, explicit GitHub Actions operation. It does not submit copy or grant approval.
+
+The normal native contract tests exercise the wrapper and, on POSIX with Bash, replay the actual workflow's shell block with synthetic runner paths and a local artifact-presence gate. This does not claim an actual hosted upload was performed by a local test.
+
 ## Your local input
 
 One explicit UTF-8 JSON file can include one or both stores. The following synthetic example uses different, real store locale spellings intentionally:
