@@ -12,6 +12,7 @@ HELP = """StoreCopy Doctor: local marketplace copy draft checks
 Usage:
   python -B -m storecopy_doctor check PATH [--output text|json]
   python -B -m storecopy_doctor check PATH --output html
+  python -B -m storecopy_doctor compare BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -24,6 +25,9 @@ Exit 0: no local findings; 1: local findings; 2: invalid input or output error.
 No uploads, network requests, store eligibility or acceptance checks.
 Character budgets use local raw Unicode code-point counts; App Store
 keywords use a conservative UTF-8 byte budget. No normalization.
+Compare accepts two manifest paths with the same local check scope;
+exit 0/1 reflects AFTER local findings, not equality or store approval.
+HTML output is only available for check.
 """
 
 
@@ -33,12 +37,15 @@ class UsageError(ValueError):
 
 def parse_arguments(argv):
     args = list(argv)
-    if args in (["--help"], ["-h"], ["check", "--help"], ["check", "-h"]):
+    if args in (["--help"], ["-h"], ["check", "--help"], ["check", "-h"],
+                ["compare", "--help"], ["compare", "-h"]):
         return "help", None, None
     if args == ["--version"]:
         return "version", None, None
-    if not args or args[0] != "check":
+    if not args or args[0] not in ("check", "compare"):
         raise UsageError()
+    if args[0] == "compare":
+        return parse_compare_arguments(args)
     path = output = None
     literal = False
     index = 1
@@ -68,6 +75,39 @@ def parse_arguments(argv):
     if path is None:
         raise UsageError()
     return "check", path, output or "text"
+
+
+def parse_compare_arguments(args):
+    paths = []
+    output = None
+    literal = False
+    index = 1
+    while index < len(args):
+        token = args[index]
+        if not literal and token == "--":
+            literal = True
+        elif not literal and (token == "--output" or token.startswith("--output=")):
+            if output is not None:
+                raise UsageError()
+            if token == "--output":
+                index += 1
+                if index == len(args):
+                    raise UsageError()
+                output = args[index]
+            else:
+                output = token.split("=", 1)[1]
+            if output not in ("text", "json"):
+                raise UsageError()
+        elif not literal and token.startswith("-"):
+            raise UsageError()
+        elif len(paths) == 2 or not token:
+            raise UsageError()
+        else:
+            paths.append(Path(token))
+        index += 1
+    if len(paths) != 2:
+        raise UsageError()
+    return "compare", tuple(paths), output or "text"
 
 
 def write_bytes(stream, payload):
@@ -158,6 +198,34 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
+    elif command == "compare":
+        from .compare import ScopeError, compare_manifests, render_comparison_text
+        from .parser import ManifestError, load_manifest
+
+        try:
+            before = load_manifest(path[0])
+        except ManifestError as exc:
+            return error(f"Invalid before manifest: {exc}")
+        except Exception:
+            return error("Could not read the before manifest.")
+        try:
+            after = load_manifest(path[1])
+        except ManifestError as exc:
+            return error(f"Invalid after manifest: {exc}")
+        except Exception:
+            return error("Could not read the after manifest.")
+        try:
+            report = compare_manifests(before, after)
+            if output == "json":
+                payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
+            else:
+                payload = render_comparison_text(report).encode("utf-8")
+            status = 1 if report["status"] == "findings" else 0
+        except ScopeError as exc:
+            return error(f"Invalid comparison: {exc}")
+        except Exception:
+            return error("Could not prepare the local comparison.")
     else:
         # The parser owns bounded input access and reports only safe details.
         from .parser import ManifestError, load_manifest

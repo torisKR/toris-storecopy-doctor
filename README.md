@@ -29,6 +29,29 @@ python -B -m storecopy_doctor check examples/findings.json --output html > ../st
 
 The HTML report retains the same findings, exact field counts and local budget rules, including absent and blank fields. It provides responsive tables, keyboard-accessible section navigation, light/dark appearance and a print view. It contains no scripts, external resources, original copy or input path. This is a report for your own review, not HTML to paste into a store description. Exit codes are unchanged. The tool emits to stdout and never edits the source file; redirect stdout yourself only if you want to keep a report outside the input.
 
+## Compare revisions
+
+Keep two local draft manifests and compare their measured changes before submitting a revision:
+
+```sh
+python -B -m storecopy_doctor compare examples/findings.json examples/clean.json
+python -B -m storecopy_doctor compare examples/findings.json examples/clean.json --output json
+```
+
+This example reports 10 before findings, 0 after findings, 10 removed, 0 new and 0 retained, with one restored required listing and 12 changed field measurement/state rows out of 18. It exits **0** because the later draft has no local findings. Reversing the two arguments exits **1**. Comparison exit codes are about the **after** draft: 0 = no local findings, 1 = local findings, 2 = invalid input, incompatible comparison scope or output error. Exit 0 does not mean equal text, improved content or store approval.
+
+The two inputs must be explicit schema-version-1 manifests, each within the same input limits as `check`. Do not pass generated JSON reports or directories. They must configure the same stores, required locale label sets, additional supplied locale label sets, effective App Store release type and explicit name-pair sets. List and object order do not matter. Omitted App Store release type is equivalent to `initial` for this local profile; omitted and empty name-pair sets are equivalent. A scope mismatch refuses the comparison atomically (exit 2, no report) and describes the category of mismatch. Use separate checks if the scope itself changed. Missing required listings may appear or disappear within that scope.
+
+The default text report and opt-in JSON report identify:
+
+- Listing presence before and after, including required listings missing in both drafts.
+- Every field row from either supplied listing, with local budget, state (`listing_missing`, `field_absent`, `blank`, `present`) and raw code point, UTF-16 and UTF-8 byte counts. Both absent listings have no field rows. Deltas are after minus before only where both values were measured; an absent value is **not** zero. Empty, present-but-blank strings are still measured.
+- New, removed and retained findings by stable code/store/locale/field/peer identity. A finding with the same identity but an increased numeric overage remains retained; before and after diagnostics expose the change.
+
+Comparison JSON has `schema_version: 1`, `report_type: "comparison"`, the current local profile, after status, scope, counts, listing and field rows, and `findings.new`, `findings.removed` and `findings.retained`. Absent measurement counts/deltas and absent before/after finding details are null. Existing single-draft report formats are unchanged. This comparison supports text and JSON only.
+
+**Not a content diff.** Equal counts/states or no new findings cannot establish equal copy. No cross-draft string equality, semantic comparison, original content, hashes or input paths are included; the existing within-draft explicit app-name pairing checks still run. You choose the two drafts of the same app; app identity is not verified. Both inputs are read-only and no output file is created by the tool itself.
+
 ## Your local input
 
 One explicit UTF-8 JSON file can include one or both stores. The following synthetic example uses different, real store locale spellings intentionally:
