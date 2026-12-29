@@ -57,13 +57,13 @@ python -B dist/storecopy-doctor.pyz --version
 python -B dist/storecopy-doctor.pyz check examples/clean.json --output json
 ```
 
-The archive itself still requires Python 3.9 or newer. It is source-only, not a native executable, installer, signed distribution, or hosted release. The same `check`, `check-files`, `compare`, `compare-files`, `plan-fastlane`, local comparison gate, report formats and exit behavior work from any calling directory. Provide your own local manifest/file-map paths; the sample drafts and CI wrapper are **not inside the archive**. For example:
+The archive itself still requires Python 3.9 or newer. It is source-only, not a native executable, installer, signed distribution, or hosted release. The same `check`, `check-files`, `compare`, `compare-files`, `plan-fastlane`, `check-batch`, local comparison gate, report formats and exit behavior work from any calling directory. Provide your own local manifest/file-map paths; the sample drafts and CI wrapper are **not inside the archive**. For example:
 
 ```sh
 python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
 ```
 
-- The build reads only the explicit nine runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
+- The build reads only the explicit ten runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
 - The archive uses sorted ASCII member names, fixed ZIP timestamps and regular-file metadata, and stored (uncompressed) entries. Repeated builds from the same exact source bytes are byte-identical across the tested Python runtimes; line-ending conversion or source edits change input bytes and therefore the archive. No generated archive is committed (`*.pyz` is ignored).
 - Choose one explicit new, portable `.pyz` filename (lowercase extension, ASCII letters/digits/underscore/hyphen/dot, first character alphanumeric, at most 100 characters total, no reserved Windows device name). Its parent must already be an ordinary trusted directory. Relative output paths use the caller's directory. Existing files, directories or links are never overwritten. Source files must be unlinked ordinary files and are bounded at 1 MiB each/4 MiB total.
 - The complete archive is built in memory, then written to a temporary file in the destination directory and published with an exclusive hardlink. The destination filesystem must support ordinary hardlinks (e.g. the usual local Linux/macOS/NTFS filesystems); unsupported filesystems return exit 2 rather than use an overwriting fallback. Trusted, quiescent paths are required; this is not a sandbox for hostile concurrent changes. The builder attempts to clean up its own temp file on I/O failures; a final name is only published after the complete archive is written. No partial archive is intentionally published, and another concurrent builder cannot overwrite an already-created destination.
@@ -161,6 +161,37 @@ File names are based on the upstream [Fastlane supply documentation](https://doc
 - This command uses file metadata only for at most 128 declared locale directories and 576 supported file references; it does not open or decode the text leaves. Observed file sizes must fit the existing 256,000-byte per-file and 4 MiB aggregate limits. It cannot establish valid encoding, code-point counts, copy findings or unchanged content. `check-files` performs the actual bounded reads and validates the generated map again.
 - Output is deterministic `file_schema_version: 1` JSON sorted by identifiers. It intentionally contains selected relative file references, unlike privacy-oriented check reports, but no original text or absolute paths. Keep the generated map beside the plan config (same physical parent). Use a new destination if redirecting stdout to avoid truncating an input; the planner itself never writes files. Use trusted, quiescent local directories, not a hostile concurrent filesystem.
 - Exit 0 means map prepared; invalid configuration, unsafe entries, limits or output failures give exit 2 and no map on input failure. The command has no output-format or regression-gate options. Run `check-files` or compare two explicitly prepared maps to obtain copy findings; no store approval, account access, build or submission is performed.
+
+## Check several app or game drafts together
+
+For a small monorepo or indie portfolio, run one local **summary** check across up to eight explicitly chosen drafts. It does not discover projects or merge store metadata.
+
+```sh
+python -B -m storecopy_doctor check-batch examples/batch/portfolio.json
+python -B -m storecopy_doctor check-batch examples/batch/portfolio.json --output json
+python -B -m storecopy_doctor check-batch examples/batch/clean-only.json
+```
+
+The [fictional planner and puzzle portfolio](examples/batch/portfolio.json) checks one inline app draft and one file-backed game draft. It reports two drafts (one clean, one with findings), two configured store entries, three required locale labels, two supplied listings, six present measured fields and three local findings (one missing locale, one blank field, one missing field). Exit **1** reflects the findings in the game draft. The [clean-only example](examples/batch/clean-only.json) exits **0**.
+
+Create a batch JSON with exactly `batch_schema_version: 1` and `drafts`:
+
+```json
+{
+  "batch_schema_version": 1,
+  "drafts": [
+    {"id": "planner", "mode": "inline", "path": "apps/planner/draft.json"},
+    {"id": "puzzle", "mode": "files", "path": "apps/puzzle/config.json"}
+  ]
+}
+```
+
+- Declare 1–8 entries, each with exactly `id`, `mode`, and `path`. IDs are unique, 1–48 lowercase ASCII letters/digits/hyphens, starting with a letter. Choose non-sensitive IDs because they appear in the report and diagnostic messages. Mode is explicitly `inline` (existing schema-version-1 manifest) or `files` (existing file-schema-version-1 map), not autodetected. A generated Fastlane map can be used in files mode after planning it separately; this command does not run Fastlane or plan a map.
+- Each path is a portable relative `.json` reference below the batch config's physical parent (extension case-insensitive; native name lookup). Existing file-map component rules apply: at most 512 characters, 16 slash-separated components, 128 characters per component, ASCII, no absolute paths, dot segments, reserved device names, backslashes, colons, trailing dots/spaces or wildcards. Distinct draft input files are required; even case-only path aliases and physical aliases to another draft or the batch config are refused. All referenced directories and draft JSON leaves must be ordinary and unlinked; hardlinked draft leaves are refused.
+- The batch configuration itself has the existing 4 MiB strict UTF-8/no-BOM JSON limit. All entries' schema/path syntax and physical draft locations are validated before any child draft is opened. The existing single-draft limits then apply independently: each draft JSON at most 4 MiB, plus up to 4 MiB referenced text for each files draft (256,000 bytes and 64,000 code points per text file). Eight files drafts allow at most 64 MiB of logical input bytes, plus the separate bounded batch JSON. Each reference is counted per occurrence, including shared text references within/across maps. A file map's text references remain relative to that map's own physical parent; the batch does not expand its scope.
+- Use trusted, quiescent local directories, not an adversarial concurrent filesystem. No discovery, nested batches, remote access, config rewriting or report-file creation. Any invalid or missing child input, wrong mode, unsafe location or input limit refuses the entire batch with exit **2** and empty stdout, even after other drafts were valid. A child read error identifies the validated draft ID/mode; run the matching `check` or `check-files` for detailed diagnostics.
+- Text (default) or JSON summarizes each draft's status, its existing six counts (configured stores, required locale labels, supplied listings, present measured fields, explicit name pairs and findings), and counts by finding code. The aggregate sums those counts across drafts, not unique store/locale/app identities. It includes how many drafts are clean or have findings. Draft rows are sorted by ID and finding codes by code. No original copy, file paths, locale/field-level rows or free-text finding details are included. JSON uses `schema_version: 1`, `report_type: "batch"`, explicit profile/status, `store_acceptance_checked: false`, `summary`, `drafts`, and `finding_codes`; this is a separate report type, not an input manifest or comparison snapshot.
+- Exit **0** means all selected drafts have no local findings, **1** means at least one selected draft has local findings, and **2** means input/output error. Neither clean status nor the declared IDs authenticate the apps, prove coverage outside the configured scope or guarantee store acceptance. Use single-draft checks for detailed field reports or CSV/HTML export, and compare two explicit drafts for revision gates. Batch accepts text/JSON only and has no comparison gate or CI wrapper mode; invoke the command directly in trusted local/CI environments if needed.
 
 ## Compare revisions
 

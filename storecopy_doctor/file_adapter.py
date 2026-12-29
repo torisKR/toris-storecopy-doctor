@@ -22,15 +22,17 @@ _RESERVED = frozenset(
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
 
-def _components(value):
+def _components(value, *, extension=".txt"):
     # Only portable, relative ASCII slash paths, deliberately not a generic
     # path resolver. Never interpret an OS drive, stream, dot or escape syntax.
     parts = value.split("/")
     if (len(value) > MAX_PATH_CHARS or len(parts) > MAX_PATH_COMPONENTS
             or any(_COMPONENT.fullmatch(part) is None or part.endswith(".")
                    or part.split(".", 1)[0].upper() in _RESERVED for part in parts)
-            or not parts[-1].lower().endswith(".txt")):
-        raise ManifestError("text reference must be a portable relative .txt path")
+            or not parts[-1].lower().endswith(extension)):
+        if extension == ".txt":
+            raise ManifestError("text reference must be a portable relative .txt path")
+        raise ManifestError("reference must be a portable relative JSON path")
     return tuple(parts)
 
 

@@ -19,6 +19,7 @@ Usage:
   python -B -m storecopy_doctor check-files CONFIG [--output text|json|html]
   python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor plan-fastlane CONFIG
+  python -B -m storecopy_doctor check-batch CONFIG [--output text|json]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -47,6 +48,8 @@ review (summary, field and finding rows; no copy, paths or free-text details).
 Plan-fastlane emits a JSON file map for explicit local metadata roots and
 required locale labels without reading text. Exit 0 means plan creation only;
 run check-files separately. No Fastlane execution or effective metadata inference.
+Check-batch summarizes 1 to 8 explicit local drafts. Exit 1 means any draft
+has local findings; invalid input in any draft produces no batch summary.
 """
 
 
@@ -60,7 +63,8 @@ def parse_arguments(argv):
                 ["compare", "--help"], ["compare", "-h"],
                 ["check-files", "--help"], ["check-files", "-h"],
                 ["compare-files", "--help"], ["compare-files", "-h"],
-                ["plan-fastlane", "--help"], ["plan-fastlane", "-h"]):
+                ["plan-fastlane", "--help"], ["plan-fastlane", "-h"],
+                ["check-batch", "--help"], ["check-batch", "-h"]):
         return "help", None, None, None
     if args == ["--version"]:
         return "version", None, None, None
@@ -72,7 +76,7 @@ def parse_arguments(argv):
         if len(paths) != 1 or not paths[0] or (not literal and paths[0].startswith("-")):
             raise UsageError()
         return "plan-fastlane", Path(paths[0]), None, None
-    if not args or args[0] not in ("check", "compare", "check-files", "compare-files"):
+    if not args or args[0] not in ("check", "compare", "check-files", "compare-files", "check-batch"):
         raise UsageError()
     if args[0] in ("compare", "compare-files"):
         return parse_compare_arguments(args)
@@ -93,7 +97,8 @@ def parse_arguments(argv):
                 output = args[index]
             else:
                 output = token.split("=", 1)[1]
-            if output not in ("text", "json", "html", "csv"):
+            formats = ("text", "json") if args[0] == "check-batch" else ("text", "json", "html", "csv")
+            if output not in formats:
                 raise UsageError()
         elif not literal and token.startswith("-"):
             raise UsageError()
@@ -311,6 +316,22 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
+    elif command == "check-batch":
+        from .batch import check_batch, render_batch_text
+        from .parser import ManifestError
+
+        try:
+            report = check_batch(path)
+            if output == "json":
+                payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
+            else:
+                payload = render_batch_text(report).encode("ascii")
+            status = 1 if report["status"] == "findings" else 0
+        except ManifestError as exc:
+            return error(f"Invalid batch: {exc}")
+        except Exception:
+            return error("Could not prepare the local batch report.")
     elif command == "plan-fastlane":
         from .fastlane_plan import plan_fastlane
         from .parser import ManifestError

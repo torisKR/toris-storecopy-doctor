@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "ko-KR"
+      ],
+      "listings": {
+        "ko-KR": {
+          "app_name": "오늘의 기록",
+          "short_description": "하루를 정리하는 작은 메모",
+          "full_description": "일정을 기록하고 오늘의 할 일을 정리하세요."
+        }
+      }
+    }
+  }
+}
