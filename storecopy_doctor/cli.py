@@ -14,6 +14,7 @@ Usage:
   python -B -m storecopy_doctor check PATH --output html
   python -B -m storecopy_doctor compare BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor check-files CONFIG [--output text|json|html]
+  python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -31,6 +32,8 @@ exit 0/1 reflects AFTER local findings, not equality or store approval.
 HTML output is only available for check and check-files.
 Check-files reads a separate explicit JSON configuration of relative text
 files below its parent directory; no discovery or normalization.
+Compare-files compares two of these explicit file configurations using
+the same local comparison scope and after-status exit codes as compare.
 """
 
 
@@ -42,13 +45,14 @@ def parse_arguments(argv):
     args = list(argv)
     if args in (["--help"], ["-h"], ["check", "--help"], ["check", "-h"],
                 ["compare", "--help"], ["compare", "-h"],
-                ["check-files", "--help"], ["check-files", "-h"]):
+                ["check-files", "--help"], ["check-files", "-h"],
+                ["compare-files", "--help"], ["compare-files", "-h"]):
         return "help", None, None
     if args == ["--version"]:
         return "version", None, None
-    if not args or args[0] not in ("check", "compare", "check-files"):
+    if not args or args[0] not in ("check", "compare", "check-files", "compare-files"):
         raise UsageError()
-    if args[0] == "compare":
+    if args[0] in ("compare", "compare-files"):
         return parse_compare_arguments(args)
     path = output = None
     literal = False
@@ -111,7 +115,7 @@ def parse_compare_arguments(args):
         index += 1
     if len(paths) != 2:
         raise UsageError()
-    return "compare", tuple(paths), output or "text"
+    return args[0], tuple(paths), output or "text"
 
 
 def write_bytes(stream, payload):
@@ -202,22 +206,30 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
-    elif command == "compare":
+    elif command in ("compare", "compare-files"):
         from .compare import ScopeError, compare_manifests, render_comparison_text
         from .parser import ManifestError, load_manifest
 
+        loader = load_manifest
+        input_label = "manifest"
+        if command == "compare-files":
+            from .file_adapter import load_file_manifest
+
+            loader = load_file_manifest
+            input_label = "file configuration"
+
         try:
-            before = load_manifest(path[0])
+            before = loader(path[0])
         except ManifestError as exc:
-            return error(f"Invalid before manifest: {exc}")
+            return error(f"Invalid before {input_label}: {exc}")
         except Exception:
-            return error("Could not read the before manifest.")
+            return error(f"Could not read the before {input_label}.")
         try:
-            after = load_manifest(path[1])
+            after = loader(path[1])
         except ManifestError as exc:
-            return error(f"Invalid after manifest: {exc}")
+            return error(f"Invalid after {input_label}: {exc}")
         except Exception:
-            return error("Could not read the after manifest.")
+            return error(f"Could not read the after {input_label}.")
         try:
             report = compare_manifests(before, after)
             if output == "json":

@@ -67,7 +67,7 @@ The file map has `file_schema_version: 1` **instead of** `schema_version`. All s
 - Bytes are decoded without stripping whitespace, normalizing Unicode, or translating line endings. A final newline in a single-line field is a finding; save single-line files without unintended trailing newlines. An empty text file is a present blank field; omit a mapping for an absent field. Missing mapped files and invalid encoding/paths/limits are input errors, not missing-field findings.
 - All config structure and reference syntax is checked before text reads. Any late failure still produces exit **2**, no partial report; diagnostics use the validated store/locale/field identifiers rather than source file paths or draft copy.
 
-The same local `check` policy and report formats are used: text (default), JSON or HTML; exit codes 0/1/2 are unchanged. Equivalent inline and file-backed content gives identical reports. The `compare` command continues to accept only two inline manifests. No auto-imported store layouts, build, upload or approval checks are performed.
+The same local `check` policy and report formats are used: text (default), JSON or HTML; exit codes 0/1/2 are unchanged. Equivalent inline and file-backed content gives identical reports. Use `compare` for two inline manifests or `compare-files` for two explicit file maps, as described below. No auto-imported store layouts, build, upload or approval checks are performed.
 
 ## Compare revisions
 
@@ -91,6 +91,21 @@ The default text report and opt-in JSON report identify:
 Comparison JSON has `schema_version: 1`, `report_type: "comparison"`, the current local profile, after status, scope, counts, listing and field rows, and `findings.new`, `findings.removed` and `findings.retained`. Absent measurement counts/deltas and absent before/after finding details are null. Existing single-draft report formats are unchanged. This comparison supports text and JSON only.
 
 **Not a content diff.** Equal counts/states or no new findings cannot establish equal copy. No cross-draft string equality, semantic comparison, original content, hashes or input paths are included; the existing within-draft explicit app-name pairing checks still run. You choose the two drafts of the same app; app identity is not verified. Both inputs are read-only and no output file is created by the tool itself.
+
+### Compare existing file-backed revisions
+
+If each revision already uses a file map, compare the two configurations directly, without generating or saving intermediate inline manifests:
+
+```sh
+python -B -m storecopy_doctor compare-files examples/files/before.json examples/files/config.json
+python -B -m storecopy_doctor compare-files examples/files/before.json examples/files/config.json --output json
+```
+
+The fictional before map has four local findings: an over-limit Google Play name, an explicitly paired name mismatch, a missing required Korean Google Play listing and blank Korean App Store keywords. The after map restores the listing and resolves all four local findings. It reports 4 before, 0 after, 4 removed, 0 new, 0 retained; one listing presence change and five changed measurement/state rows out of 18. Exit **0** reflects the after draft's local findings; reversing the example exits **1**.
+
+Both inputs must be `file_schema_version: 1` maps, with the same limits and path rules as `check-files`. An inline manifest or a generated report is not a file map. Each map resolves its text files below its **own** physical configuration directory (the two directories may differ). The 4 MiB configuration and 4 MiB aggregate referenced-text limits apply independently to each map. The existing local comparison scope rules above still apply to the loaded drafts; file names and mapping order do not define scope. Use trusted, quiescent local snapshots and keep unchanged files accessible until comparison finishes.
+
+Each input is independently validated and loaded in memory. Both must succeed before any comparison report is produced, so even a late invalid file results in exit 2 and empty stdout; safe diagnostics identify the before/after configuration and, where applicable, the validated field location. Scope mismatches use the existing comparison diagnostic. No intermediate manifest, original copy, input file paths or cross-draft content equality are emitted. Default text or opt-in JSON has the same bytes as an equivalent inline `compare`; HTML is not a comparison output. This does not verify app identity, store eligibility or acceptance.
 
 ## Your local input
 
