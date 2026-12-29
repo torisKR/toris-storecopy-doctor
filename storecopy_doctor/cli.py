@@ -18,6 +18,7 @@ Usage:
   python -B -m storecopy_doctor compare BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor check-files CONFIG [--output text|json|html]
   python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
+  python -B -m storecopy_doctor plan-fastlane CONFIG
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -43,6 +44,9 @@ limits and changed unscored details. Existing findings remain visible;
 a non-triggered gate does not mean the after draft is clean or approved.
 Check and check-files also support --output csv for metadata-only spreadsheet
 review (summary, field and finding rows; no copy, paths or free-text details).
+Plan-fastlane emits a JSON file map for explicit local metadata roots and
+required locale labels without reading text. Exit 0 means plan creation only;
+run check-files separately. No Fastlane execution or effective metadata inference.
 """
 
 
@@ -55,10 +59,19 @@ def parse_arguments(argv):
     if args in (["--help"], ["-h"], ["check", "--help"], ["check", "-h"],
                 ["compare", "--help"], ["compare", "-h"],
                 ["check-files", "--help"], ["check-files", "-h"],
-                ["compare-files", "--help"], ["compare-files", "-h"]):
+                ["compare-files", "--help"], ["compare-files", "-h"],
+                ["plan-fastlane", "--help"], ["plan-fastlane", "-h"]):
         return "help", None, None, None
     if args == ["--version"]:
         return "version", None, None, None
+    if args and args[0] == "plan-fastlane":
+        paths = args[1:]
+        literal = bool(paths and paths[0] == "--")
+        if literal:
+            paths = paths[1:]
+        if len(paths) != 1 or not paths[0] or (not literal and paths[0].startswith("-")):
+            raise UsageError()
+        return "plan-fastlane", Path(paths[0]), None, None
     if not args or args[0] not in ("check", "compare", "check-files", "compare-files"):
         raise UsageError()
     if args[0] in ("compare", "compare-files"):
@@ -298,6 +311,19 @@ def main(argv=None):
         payload, status = HELP.encode("utf-8"), 0
     elif command == "version":
         payload, status = (__version__ + "\n").encode("ascii"), 0
+    elif command == "plan-fastlane":
+        from .fastlane_plan import plan_fastlane
+        from .parser import ManifestError
+
+        try:
+            mapped = plan_fastlane(path)
+            payload = (json.dumps(mapped, ensure_ascii=True, indent=2, sort_keys=True,
+                                  allow_nan=False) + "\n").encode("ascii")
+            status = 0
+        except ManifestError as exc:
+            return error(f"Invalid Fastlane plan: {exc}")
+        except Exception:
+            return error("Could not prepare the local file map.")
     elif command in ("compare", "compare-files"):
         from .compare import ScopeError, compare_manifests, render_comparison_text, with_regression_gate
         from .parser import ManifestError, load_manifest

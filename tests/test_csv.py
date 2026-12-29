@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -282,6 +283,46 @@ class CSVContract(unittest.TestCase):
             expected=self.cli(command,path,"--output=csv")
             archive_result=self.process([sys.executable,"-B",str(archive),command,str(path),"--output=csv"],cwd=self.caller)
             self.assertEqual(expected,archive_result)
+
+    def test_fastlane_plan_to_csv_wrapper_and_portable_entrypoint(self):
+        # The planner emits only relative file references. The generated map
+        # belongs beside the config, and check-files performs the actual read.
+        source=self.caller/"fastlane"
+        shutil.copytree(ROOT/"examples/fastlane",source)
+        archive=self.runner/"storecopy.pyz"
+        self.assertEqual((0,b"",b""),self.process([sys.executable,"-B",
+            str(ROOT/"scripts/build_zipapp.py"),f"--output={archive}"],cwd=self.caller))
+        portable=[sys.executable,"-B",str(archive)]
+        wrapper=ROOT/"examples/ci/preflight.py"
+        before=snapshot(source)
+        for i,(name,status) in enumerate((("config.json",0),("missing-locale.json",1))):
+            config=source/name
+            plan=self.cli("plan-fastlane",config)
+            self.assertEqual((0,b""),(plan[0],plan[2]))
+            self.assertEqual(plan,self.process([*portable,"plan-fastlane",str(config)],cwd=self.caller))
+            self.assertEqual((2,b"",b"Invalid arguments. See --help.\n"),
+                             self.cli("plan-fastlane",config,"--output=csv"))
+            mapped=source/f"planned-{i}.json"
+            mapped.write_bytes(plan[1])
+            rows,payload,report=self.actual("check-files",mapped,status)
+            self.assertEqual((2,9,status),(report["summary"]["listings"],
+                                         report["summary"]["fields_measured"],
+                                         len(report["findings"])))
+            if status:
+                finding=rows[-1]
+                self.assertEqual(("finding","MISSING_LOCALE","en-US","listing_missing",""),
+                    tuple(finding[k] for k in ("record_type","finding_code","locale","field_state","code_points")))
+            for fmt in ("text","json","html","csv"):
+                self.assertEqual(self.cli("check-files",mapped,f"--output={fmt}"),
+                                 self.process([*portable,"check-files",str(mapped),f"--output={fmt}"],cwd=self.caller))
+            target=f"fastlane-{i}"
+            args=[sys.executable,"-B",str(wrapper),"--mode=files",f"--input={mapped}",
+                  f"--runner-temp={self.runner}",f"--name={target}","--output=csv"]
+            self.assertEqual((status,b"",b""),self.process(args,cwd=self.caller))
+            self.assertEqual(payload,(self.runner/target/"report.csv").read_bytes())
+            self.assertEqual(["report.csv"],[p.name for p in (self.runner/target).iterdir()])
+            mapped.unlink()
+        self.assertEqual(before,snapshot(source))
 
     def test_output_failure_exit_two(self):
         if Path("/dev/full").exists():
