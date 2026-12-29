@@ -221,8 +221,8 @@ def validate_manifest(data: object) -> dict:
     return data
 
 
-def load_manifest(path: Path) -> dict:
-    """Read exactly one explicit regular UTF-8 JSON file, then validate it."""
+def read_json_file(path: Path) -> object:
+    """Read one explicit regular bounded UTF-8 JSON file, without schema inference."""
     raw = _read(path)
     if raw.startswith(b"\xef\xbb\xbf"):
         raise ManifestError("manifest must be UTF-8 without a BOM")
@@ -240,4 +240,9 @@ def load_manifest(path: Path) -> dict:
         raise ManifestError("manifest must be valid UTF-8") from None
     except (ValueError, RecursionError):
         raise ManifestError("manifest must be valid JSON") from None
-    return validate_manifest(data)
+    return data
+
+
+def load_manifest(path: Path) -> dict:
+    """Read exactly one explicit regular UTF-8 JSON file, then validate it."""
+    return validate_manifest(read_json_file(path))

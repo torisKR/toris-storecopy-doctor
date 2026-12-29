@@ -29,6 +29,46 @@ python -B -m storecopy_doctor check examples/findings.json --output html > ../st
 
 The HTML report retains the same findings, exact field counts and local budget rules, including absent and blank fields. It provides responsive tables, keyboard-accessible section navigation, light/dark appearance and a print view. It contains no scripts, external resources, original copy or input path. This is a report for your own review, not HTML to paste into a store description. Exit codes are unchanged. The tool emits to stdout and never edits the source file; redirect stdout yourself only if you want to keep a report outside the input.
 
+## Check existing text files
+
+If your project already keeps draft listing copy in separate plain-text files, there is no need to duplicate their contents into an inline manifest. Explicitly map the files instead:
+
+```sh
+python -B -m storecopy_doctor check-files examples/files/config.json
+python -B -m storecopy_doctor check-files examples/files/config.json --output json
+python -B -m storecopy_doctor check-files examples/files/config.json --output html
+```
+
+The checked-in [bilingual fictional example](examples/files/config.json) uses eight distinct text files for four Google Play/App Store listings, 14 measured fields, two explicit name pairs and no local findings (exit **0**). Common copy may be reused by multiple fields. This is a custom explicit file map, not an importer for any vendor's directory or deployment configuration.
+
+The file map has `file_schema_version: 1` **instead of** `schema_version`. All stores, locale labels, fields, `release_type` and `name_pairs` follow the inline input schema, but the listing values are relative `.txt` paths, not text. For example, if the config and the three text files below are organized together:
+
+```json
+{
+  "file_schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": ["ko-KR"],
+      "listings": {
+        "ko-KR": {
+          "app_name": "ko/name.txt",
+          "short_description": "ko/brief.txt",
+          "full_description": "ko/description.txt"
+        }
+      }
+    }
+  }
+}
+```
+
+- Each explicitly referenced file is read relative to the configuration's physical parent directory, not the terminal's working directory. Paths use ASCII letters/digits/underscore at the beginning of each component, then letters/digits/underscore/hyphen/dot; separate components with `/`. Limit 512 characters, 16 components, 128 characters each, final `.txt` extension (case-insensitive). No absolute paths, dot segments, reserved Windows device names, colon, backslash, trailing dots, spaces or wildcards.
+- Use trusted, quiescent local directories. Descendant directory links or reparse points, linked/nonregular/hard-linked text leaves, and references outside the configuration's physical directory are refused. This is not a sandbox for hostile concurrent filesystem changes.
+- Configuration: same strict UTF-8 JSON limits as `check` (4 MiB, no BOM). Every referenced text file: strict UTF-8 without BOM, at most 256,000 bytes and 64,000 code points; 4 MiB total referenced text bytes, counting a reused file once per reference. Only explicitly listed files are read. No directory discovery, remote reads or writes.
+- Bytes are decoded without stripping whitespace, normalizing Unicode, or translating line endings. A final newline in a single-line field is a finding; save single-line files without unintended trailing newlines. An empty text file is a present blank field; omit a mapping for an absent field. Missing mapped files and invalid encoding/paths/limits are input errors, not missing-field findings.
+- All config structure and reference syntax is checked before text reads. Any late failure still produces exit **2**, no partial report; diagnostics use the validated store/locale/field identifiers rather than source file paths or draft copy.
+
+The same local `check` policy and report formats are used: text (default), JSON or HTML; exit codes 0/1/2 are unchanged. Equivalent inline and file-backed content gives identical reports. The `compare` command continues to accept only two inline manifests. No auto-imported store layouts, build, upload or approval checks are performed.
+
 ## Compare revisions
 
 Keep two local draft manifests and compare their measured changes before submitting a revision:
