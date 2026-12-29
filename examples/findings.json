@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "en-US",
+        "ko-KR"
+      ],
+      "listings": {
+        "en-US": {
+          "app_name": "ABCDEFGHIJKLMNOPQRSTUVWXYZ12345",
+          "short_description": "   "
+        }
+      }
+    },
+    "app_store": {
+      "release_type": "update",
+      "required_locales": [
+        "en-US",
+        "ko"
+      ],
+      "listings": {
+        "en-US": {
+          "app_name": "A",
+          "subtitle": "Short\nline",
+          "description": "",
+          "keywords": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+        },
+        "ko": {
+          "app_name": "모래별 노트",
+          "description": "하루의 계획과 생각을 기록하는 작은 노트입니다.",
+          "keywords": "노트,기록,메모,하루",
+          "whats_new": "노트 간격과 표시를 개선했습니다."
+        }
+      }
+    }
+  },
+  "name_pairs": [
+    {
+      "google_play": "en-US",
+      "app_store": "en-US"
+    },
+    {
+      "google_play": "ko-KR",
+      "app_store": "ko"
+    }
+  ]
+}
