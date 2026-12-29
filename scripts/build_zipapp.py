@@ -20,6 +20,7 @@ SOURCES = (
     "storecopy_doctor/__main__.py",
     "storecopy_doctor/cli.py",
     "storecopy_doctor/compare.py",
+    "storecopy_doctor/fastlane_plan.py",
     "storecopy_doctor/file_adapter.py",
     "storecopy_doctor/html_report.py",
     "storecopy_doctor/parser.py",

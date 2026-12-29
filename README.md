@@ -40,13 +40,13 @@ python -B dist/storecopy-doctor.pyz --version
 python -B dist/storecopy-doctor.pyz check examples/clean.json --output json
 ```
 
-The archive itself still requires Python 3.9 or newer. It is source-only, not a native executable, installer, signed distribution, or hosted release. The same `check`, `check-files`, `compare`, `compare-files`, local comparison gate, report formats and exit behavior work from any calling directory. Provide your own local manifest/file-map paths; the sample drafts and CI wrapper are **not inside the archive**. For example:
+The archive itself still requires Python 3.9 or newer. It is source-only, not a native executable, installer, signed distribution, or hosted release. The same `check`, `check-files`, `compare`, `compare-files`, `plan-fastlane`, local comparison gate, report formats and exit behavior work from any calling directory. Provide your own local manifest/file-map paths; the sample drafts and CI wrapper are **not inside the archive**. For example:
 
 ```sh
 python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
 ```
 
-- The build reads only the explicit eight runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
+- The build reads only the explicit nine runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
 - The archive uses sorted ASCII member names, fixed ZIP timestamps and regular-file metadata, and stored (uncompressed) entries. Repeated builds from the same exact source bytes are byte-identical across the tested Python runtimes; line-ending conversion or source edits change input bytes and therefore the archive. No generated archive is committed (`*.pyz` is ignored).
 - Choose one explicit new, portable `.pyz` filename (lowercase extension, ASCII letters/digits/underscore/hyphen/dot, first character alphanumeric, at most 100 characters total, no reserved Windows device name). Its parent must already be an ordinary trusted directory. Relative output paths use the caller's directory. Existing files, directories or links are never overwritten. Source files must be unlinked ordinary files and are bounded at 1 MiB each/4 MiB total.
 - The complete archive is built in memory, then written to a temporary file in the destination directory and published with an exclusive hardlink. The destination filesystem must support ordinary hardlinks (e.g. the usual local Linux/macOS/NTFS filesystems); unsupported filesystems return exit 2 rather than use an overwriting fallback. Trusted, quiescent paths are required; this is not a sandbox for hostile concurrent changes. The builder attempts to clean up its own temp file on I/O failures; a final name is only published after the complete archive is written. No partial archive is intentionally published, and another concurrent builder cannot overwrite an already-created destination.
@@ -91,6 +91,59 @@ The file map has `file_schema_version: 1` **instead of** `schema_version`. All s
 - All config structure and reference syntax is checked before text reads. Any late failure still produces exit **2**, no partial report; diagnostics use the validated store/locale/field identifiers rather than source file paths or draft copy.
 
 The same local `check` policy and report formats are used: text (default), JSON or HTML; exit codes 0/1/2 are unchanged. Equivalent inline and file-backed content gives identical reports. Use `compare` for two inline manifests or `compare-files` for two explicit file maps, as described below. No auto-imported store layouts, build, upload or approval checks are performed.
+
+## Plan a file map from existing Fastlane metadata
+
+If your app or game already keeps localized plain-text metadata in the usual Fastlane folder layout, generate an explicit StoreCopy file map without duplicating paths by hand. This is a **local, metadata-only planner**, not a Fastlane invocation or an importer of its effective configuration.
+
+```sh
+# Choose a new map filename beside the plan configuration; do not overwrite a draft.
+python -B -m storecopy_doctor plan-fastlane examples/fastlane/config.json > examples/fastlane/local-map.json
+python -B -m storecopy_doctor check-files examples/fastlane/local-map.json --output json
+```
+
+The [fictional Korean game example](examples/fastlane/config.json) plans nine existing text references for two listings. Its two-step check has nine measured fields and no local findings (exit 0). The [missing-locale variant](examples/fastlane/missing-locale.json) also plans successfully, but its subsequent check exits 1 with one missing required Google Play `en-US` listing. Planning success is not copy-check success.
+
+A plan is one UTF-8 JSON object with these exact keys (optional `name_pairs` follows the existing schema). Select one or both stores and declare 1–64 required locale labels per store. The labels are the literal folder names; no mapping or store eligibility is inferred. App Store `release_type` must explicitly be `initial` or `update`.
+
+```json
+{
+  "fastlane_schema_version": 1,
+  "stores": {
+    "google_play": {
+      "metadata_path": "metadata/android",
+      "required_locales": ["ko-KR"]
+    },
+    "app_store": {
+      "metadata_path": "metadata",
+      "required_locales": ["ko"],
+      "release_type": "update"
+    }
+  },
+  "name_pairs": [{"google_play": "ko-KR", "app_store": "ko"}]
+}
+```
+
+The exact supported ordinary filenames directly under each declared locale directory are:
+
+| Local field | Google Play filename | App Store filename |
+| --- | --- | --- |
+| app_name | title.txt | name.txt |
+| short_description | short_description.txt | — |
+| full_description | full_description.txt | — |
+| description | — | description.txt |
+| subtitle | — | subtitle.txt |
+| keywords | — | keywords.txt |
+| promotional_text | — | promotional_text.txt |
+| whats_new | — | release_notes.txt |
+
+File names are based on the upstream [Fastlane supply documentation](https://docs.fastlane.tools/actions/supply/), [Supply field definitions](https://github.com/fastlane/fastlane/blob/master/supply/lib/supply.rb) and [Deliver localized metadata documentation](https://docs.fastlane.tools/actions/deliver/#localized-metadata). This narrow subset does not read Fastfiles, Deliverfiles, credentials, review information, default language fallback, metadata overrides, changelogs, images, video, URLs or undeclared locale folders. It does not reproduce Fastlane's effective merged metadata or assert that a store accepts the chosen labels. For nonstandard layouts, continue using an explicit hand-written file map.
+
+- Both metadata roots are **explicit relative existing ordinary directories** below the plan configuration's physical parent. Whole generated paths must satisfy the existing portable file-reference rules (512 characters, 16 components, 128 characters per component). No globbing, directory enumeration, discovery, linked/reparse descendants, nonregular files or hardlinked text leaves. Missing roots are errors, not locale findings. Native filesystem lookup rules apply; use the documented filename case. The plan JSON uses the existing 4 MiB, strict UTF-8/no-BOM input limit.
+- A missing declared locale directory is omitted from the map but remains in `required_locales`. An existing ordinary locale directory is a supplied listing, even if empty. A missing supported text leaf is omitted; a present empty regular file is still mapped and will be measured as blank by the check. A present but unsafe entry is a refusal, not an omission. Other files are ignored, not inspected.
+- This command uses file metadata only for at most 128 declared locale directories and 576 supported file references; it does not open or decode the text leaves. Observed file sizes must fit the existing 256,000-byte per-file and 4 MiB aggregate limits. It cannot establish valid encoding, code-point counts, copy findings or unchanged content. `check-files` performs the actual bounded reads and validates the generated map again.
+- Output is deterministic `file_schema_version: 1` JSON sorted by identifiers. It intentionally contains selected relative file references, unlike privacy-oriented check reports, but no original text or absolute paths. Keep the generated map beside the plan config (same physical parent). Use a new destination if redirecting stdout to avoid truncating an input; the planner itself never writes files. Use trusted, quiescent local directories, not a hostile concurrent filesystem.
+- Exit 0 means map prepared; invalid configuration, unsafe entries, limits or output failures give exit 2 and no map on input failure. The command has no output-format or regression-gate options. Run `check-files` or compare two explicitly prepared maps to obtain copy findings; no store approval, account access, build or submission is performed.
 
 ## Compare revisions
 
