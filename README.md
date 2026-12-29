@@ -29,6 +29,29 @@ python -B -m storecopy_doctor check examples/findings.json --output html > ../st
 
 The HTML report retains the same findings, exact field counts and local budget rules, including absent and blank fields. It provides responsive tables, keyboard-accessible section navigation, light/dark appearance and a print view. It contains no scripts, external resources, original copy or input path. This is a report for your own review, not HTML to paste into a store description. Exit codes are unchanged. The tool emits to stdout and never edits the source file; redirect stdout yourself only if you want to keep a report outside the input.
 
+## Build a portable offline Python archive
+
+If your team wants a single file to use without keeping the source checkout beside every draft, build a portable `.pyz` locally from the trusted StoreCopy Doctor source:
+
+```sh
+mkdir -p dist
+python -B scripts/build_zipapp.py --output dist/storecopy-doctor.pyz
+python -B dist/storecopy-doctor.pyz --version
+python -B dist/storecopy-doctor.pyz check examples/clean.json --output json
+```
+
+The archive itself still requires Python 3.9 or newer. It is source-only, not a native executable, installer, signed distribution, or hosted release. The same `check`, `check-files`, `compare`, `compare-files`, local comparison gate, report formats and exit behavior work from any calling directory. Provide your own local manifest/file-map paths; the sample drafts and CI wrapper are **not inside the archive**. For example:
+
+```sh
+python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
+```
+
+- The build reads only the explicit eight runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
+- The archive uses sorted ASCII member names, fixed ZIP timestamps and regular-file metadata, and stored (uncompressed) entries. Repeated builds from the same exact source bytes are byte-identical across the tested Python runtimes; line-ending conversion or source edits change input bytes and therefore the archive. No generated archive is committed (`*.pyz` is ignored).
+- Choose one explicit new, portable `.pyz` filename (lowercase extension, ASCII letters/digits/underscore/hyphen/dot, first character alphanumeric, at most 100 characters total, no reserved Windows device name). Its parent must already be an ordinary trusted directory. Relative output paths use the caller's directory. Existing files, directories or links are never overwritten. Source files must be unlinked ordinary files and are bounded at 1 MiB each/4 MiB total.
+- The complete archive is built in memory, then written to a temporary file in the destination directory and published with an exclusive hardlink. The destination filesystem must support ordinary hardlinks (e.g. the usual local Linux/macOS/NTFS filesystems); unsupported filesystems return exit 2 rather than use an overwriting fallback. Trusted, quiescent paths are required; this is not a sandbox for hostile concurrent changes. The builder attempts to clean up its own temp file on I/O failures; a final name is only published after the complete archive is written. No partial archive is intentionally published, and another concurrent builder cannot overwrite an already-created destination.
+- The builder exits 0 on creation and 2 on a refused or failed build. The archive itself retains the regular CLI's 0/1/2 contract. Check the trusted source and independently verify the archive bytes before distributing or executing them. Building a local file does not upload, release, submit or approve anything.
+
 ## Check existing text files
 
 If your project already keeps draft listing copy in separate plain-text files, there is no need to duplicate their contents into an inline manifest. Explicitly map the files instead:

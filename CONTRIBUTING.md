@@ -14,6 +14,10 @@ python -B -m storecopy_doctor check examples/findings.json --output json
 
 The clean example exits 0; the findings example intentionally exits 1. Test through the actual command, not just its internal functions. Native Windows, macOS and Linux behavior matters, including the actual JSON wire format, exit status and error handling.
 
+## Portable archive
+
+The local builder in `scripts/build_zipapp.py` has an explicit runtime source allowlist. When a runtime module is added or removed, update that list and the archive contract tests deliberately. Do not add draft data, credentials, examples, generated archives or checkout metadata to the package. Keep the MIT license in the archive and the checked-out source trusted; no release or upload is part of this builder.
+
 ## Maintain the profile
 
 - Check changes to documented store limits or requirements against current official Google Play or Apple references. Record the source and date in [docs/PROFILE.md](docs/PROFILE.md), distinguish documented facts from local Unicode conventions, and update the tests and both user guides.
