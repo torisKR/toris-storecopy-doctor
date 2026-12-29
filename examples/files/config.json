@@ -1,0 +1,42 @@
+{
+  "file_schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": ["en-US", "ko-KR"],
+      "listings": {
+        "en-US": {
+          "app_name": "en/name.txt",
+          "short_description": "en/brief.txt",
+          "full_description": "en/description.txt"
+        },
+        "ko-KR": {
+          "app_name": "ko/name.txt",
+          "short_description": "ko/brief.txt",
+          "full_description": "ko/description.txt"
+        }
+      }
+    },
+    "app_store": {
+      "required_locales": ["en-US", "ko"],
+      "release_type": "initial",
+      "listings": {
+        "en-US": {
+          "app_name": "en/name.txt",
+          "subtitle": "en/brief.txt",
+          "description": "en/description.txt",
+          "keywords": "en/keywords.txt"
+        },
+        "ko": {
+          "app_name": "ko/name.txt",
+          "subtitle": "ko/brief.txt",
+          "description": "ko/description.txt",
+          "keywords": "ko/keywords.txt"
+        }
+      }
+    }
+  },
+  "name_pairs": [
+    {"google_play": "en-US", "app_store": "en-US"},
+    {"google_play": "ko-KR", "app_store": "ko"}
+  ]
+}

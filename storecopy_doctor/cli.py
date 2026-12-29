@@ -13,6 +13,7 @@ Usage:
   python -B -m storecopy_doctor check PATH [--output text|json]
   python -B -m storecopy_doctor check PATH --output html
   python -B -m storecopy_doctor compare BEFORE AFTER [--output text|json]
+  python -B -m storecopy_doctor check-files CONFIG [--output text|json|html]
   python -B -m storecopy_doctor --help
   python -B -m storecopy_doctor --version
 
@@ -27,7 +28,9 @@ Character budgets use local raw Unicode code-point counts; App Store
 keywords use a conservative UTF-8 byte budget. No normalization.
 Compare accepts two manifest paths with the same local check scope;
 exit 0/1 reflects AFTER local findings, not equality or store approval.
-HTML output is only available for check.
+HTML output is only available for check and check-files.
+Check-files reads a separate explicit JSON configuration of relative text
+files below its parent directory; no discovery or normalization.
 """
 
 
@@ -38,11 +41,12 @@ class UsageError(ValueError):
 def parse_arguments(argv):
     args = list(argv)
     if args in (["--help"], ["-h"], ["check", "--help"], ["check", "-h"],
-                ["compare", "--help"], ["compare", "-h"]):
+                ["compare", "--help"], ["compare", "-h"],
+                ["check-files", "--help"], ["check-files", "-h"]):
         return "help", None, None
     if args == ["--version"]:
         return "version", None, None
-    if not args or args[0] not in ("check", "compare"):
+    if not args or args[0] not in ("check", "compare", "check-files"):
         raise UsageError()
     if args[0] == "compare":
         return parse_compare_arguments(args)
@@ -74,7 +78,7 @@ def parse_arguments(argv):
         index += 1
     if path is None:
         raise UsageError()
-    return "check", path, output or "text"
+    return args[0], path, output or "text"
 
 
 def parse_compare_arguments(args):
@@ -232,7 +236,12 @@ def main(argv=None):
         from .policy import build_report
 
         try:
-            report = build_report(load_manifest(path))
+            if command == "check-files":
+                from .file_adapter import load_file_manifest
+
+                report = build_report(load_file_manifest(path))
+            else:
+                report = build_report(load_manifest(path))
             if output == "json":
                 payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
                            + "\n").encode("ascii")
@@ -244,7 +253,8 @@ def main(argv=None):
                 payload = render_text(report).encode("utf-8")
             status = 1 if report["findings"] else 0
         except ManifestError as exc:
-            return error(f"Invalid manifest: {exc}")
+            prefix = "Invalid file configuration" if command == "check-files" else "Invalid manifest"
+            return error(f"{prefix}: {exc}")
         except Exception:
             # Do not expose OS paths, draft text, or intermediate structures
             # even if an unexpected report preparation failure occurs.
