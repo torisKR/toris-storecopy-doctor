@@ -8,6 +8,8 @@ Offline, read-only checks for app and game store-listing copy on Google Play and
 
 ## Quick start
 
+Already have Fastlane metadata? [Run a complete first check and regression demo](docs/FIRST_FASTLANE_CHECK.md) from a fresh clone, then use the portable archive in your own project without Fastlane or store credentials. Keep separate before/after text trees; a file map is not a content snapshot.
+
 Python 3.9 or newer. From this repository's root, no packages or account credentials are required.
 
 ```sh
