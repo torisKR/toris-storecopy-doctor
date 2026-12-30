@@ -104,13 +104,13 @@ python -B dist/storecopy-doctor.pyz --version
 python -B dist/storecopy-doctor.pyz check examples/clean.json --output json
 ```
 
-실행 환경에는 Python 3.9 이상이 필요합니다. 네이티브 실행 파일이나 설치 프로그램, 서명된 배포본 또는 호스팅 릴리스가 아닙니다. 기존 `check`, `check-files`, `compare`, `compare-files`, `plan-fastlane`, `check-batch`, `compare-batch`, `plan-handoff`, 선택형 비교 게이트와 보고서 형식·종료 코드를 그대로 사용합니다. 실제 실행 폴더에서 자신의 로컬 초안 경로를 지정하세요. 예시 초안이나 CI 래퍼는 아카이브에 포함되지 않습니다.
+실행 환경에는 Python 3.9 이상이 필요합니다. 네이티브 실행 파일이나 설치 프로그램, 서명된 배포본 또는 호스팅 릴리스가 아닙니다. 기존 `check`, `check-files`, `compare`, `compare-files`, `plan-fastlane`, `check-android-release-notes`, `check-batch`, `compare-batch`, `plan-handoff`, 선택형 비교 게이트와 보고서 형식·종료 코드를 그대로 사용합니다. 실제 실행 폴더에서 자신의 로컬 초안 경로를 지정하세요. 예시 초안이나 CI 래퍼는 아카이브에 포함되지 않습니다.
 
 ```sh
 python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
 ```
 
-- 빌더는 명시적으로 허용한 13개 런타임 소스 모듈, MIT 라이선스와 고정 진입점만 포함합니다. 패키지 코드 실행, 폴더 자동 탐색, 패키지 설치나 외부 조회를 하지 않습니다. 설정 파일, 예시, 보고서, 캐시, 자격 증명, 체크아웃 메타데이터도 복사하지 않습니다. 신뢰할 수 있고 변경되지 않는 소스를 사용하세요. 허용 목록의 소스 바이트는 그대로 포함하며 콘텐츠 검사나 출처 인증을 대신하지 않습니다.
+- 빌더는 명시적으로 허용한 런타임 소스 모듈, MIT 라이선스와 고정 진입점만 포함합니다. 패키지 코드 실행, 폴더 자동 탐색, 패키지 설치나 외부 조회를 하지 않습니다. 설정 파일, 예시, 보고서, 캐시, 자격 증명, 체크아웃 메타데이터도 복사하지 않습니다. 신뢰할 수 있고 변경되지 않는 소스를 사용하세요. 허용 목록의 소스 바이트는 그대로 포함하며 콘텐츠 검사나 출처 인증을 대신하지 않습니다.
 - 고정된 ZIP 날짜, 정렬된 ASCII 파일명, 일반 파일 메타데이터, 무압축 저장 방식으로 만듭니다. 동일한 소스 바이트를 사용하면 검증한 Python 런타임 간에도 결과 바이트가 같습니다. 줄바꿈 변환 또는 소스 수정으로 입력 바이트가 달라지면 아카이브도 달라집니다. 생성된 `.pyz`는 Git에서 무시하며 커밋하지 않습니다.
 - 출력은 명시적 새 `.pyz` 파일 하나입니다. 소문자 확장자, 영문·숫자·밑줄·하이픈·점으로 최대 100자, 첫 글자는 영문 또는 숫자이며 Windows 예약 파일명은 금지합니다. 기존 일반 부모 폴더를 지정하고 상대 경로는 호출 폴더 기준입니다. 이미 존재하는 파일·폴더·링크는 덮어쓰지 않습니다. 소스는 링크되지 않은 일반 파일이어야 하며 파일당 1 MiB/총 4 MiB를 제한합니다.
 - 완성된 아카이브를 메모리에서 만든 뒤 같은 출력 폴더의 임시 파일에 기록하고 배타적 하드링크로 공개합니다. 일반 하드링크를 지원하는 파일시스템(일반적인 Linux/macOS/NTFS 등)이 필요합니다. 지원하지 않으면 덮어쓰기 방식으로 대체하지 않고 종료 코드 2입니다. 검사 중 변경되지 않는 신뢰한 폴더를 사용하세요. 적대적 파일시스템 변경을 위한 샌드박스는 아닙니다. 파일시스템 오류 시 자신의 임시 파일 정리를 시도하며, 완전한 바이트를 기록한 뒤에만 최종 파일명을 생성합니다. 동시에 같은 이름으로 실행해도 먼저 만들어진 파일을 덮어쓰지 않습니다.
@@ -163,7 +163,7 @@ python -B -m storecopy_doctor check-files examples/fastlane/local-map.json --out
 | promotional_text | — | promotional_text.txt |
 | whats_new | — | release_notes.txt |
 
-[Fastlane supply 공식 안내](https://docs.fastlane.tools/actions/supply/), [Supply 필드 정의](https://github.com/fastlane/fastlane/blob/master/supply/lib/supply.rb), [Deliver 언어별 메타데이터 안내](https://docs.fastlane.tools/actions/deliver/#localized-metadata)의 일반 텍스트 파일 이름 중 현재 StoreCopy가 검사하는 범위만 지원합니다. Fastfile, Deliverfile, 자격 증명, 심사 정보, 기본 언어 대체값, 설정 덮어쓰기, 미지정 언어, 변경 이력, 이미지, 영상이나 URL은 읽지 않습니다. 비표준 구조는 직접 매핑을 작성하세요. 실제 Fastlane 설정 병합 결과나 스토어 등록 가능성을 재현하는 기능이 아닙니다.
+[Fastlane supply 공식 안내](https://docs.fastlane.tools/actions/supply/), [Supply 필드 정의](https://github.com/fastlane/fastlane/blob/master/supply/lib/supply.rb), [Deliver 언어별 메타데이터 안내](https://docs.fastlane.tools/actions/deliver/#localized-metadata)의 일반 텍스트 파일 이름 중 현재 StoreCopy가 검사하는 범위만 지원합니다. Fastfile, Deliverfile, 자격 증명, 심사 정보, 기본 언어 대체값, 설정 덮어쓰기, 미지정 언어, 변경 이력, 이미지, 영상이나 URL은 읽지 않습니다. 비표준 구조는 직접 매핑을 작성하세요. App Store의 `metadata/default`에 공유 문구를 두었다면 [직접 선택하는 공유 파일 매핑 예시](FIRST_FASTLANE_CHECK.md#shared-app-store-text)를 참고하세요. 실제 Fastlane 설정 병합 결과나 스토어 등록 가능성을 재현하는 기능이 아닙니다.
 
 - 명시한 메타데이터 루트는 계획 JSON의 실제 부모 아래 이미 존재하는 일반 상대 폴더여야 합니다. 생성할 전체 경로에 기존 파일 매핑 제한(최대 512자/16개 요소/요소당 128자)을 적용합니다. 루트 경로 오류, 링크·재분석 지점, 일반 파일이 아닌 항목, 하드링크된 텍스트 파일을 거부하며 폴더 검색이나 와일드카드를 사용하지 않습니다. 파일시스템의 기본 이름 조회 규칙을 따르므로 위 표의 파일명과 대소문자를 사용하세요. 계획 JSON에도 기존 BOM 없는 UTF-8 4 MiB 제한이 적용됩니다.
 - 지정한 언어 폴더가 없으면 매핑만 제외하고 필수 언어 목록은 유지합니다. 존재하는 일반 언어 폴더는 지원 파일이 하나도 없어도 등록 항목으로 표시합니다. 지원 파일이 없는 필드는 생략하며 빈 파일은 매핑해 이후 검사에서 공백으로 측정합니다. 존재하지만 안전하지 않은 파일은 거부합니다. 미지원 파일은 검사하지 않습니다.

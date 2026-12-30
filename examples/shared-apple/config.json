@@ -1,0 +1,26 @@
+{
+  "file_schema_version": 1,
+  "stores": {
+    "app_store": {
+      "required_locales": [
+        "en-US",
+        "ko"
+      ],
+      "release_type": "update",
+      "listings": {
+        "en-US": {
+          "app_name": "metadata/default/name.txt",
+          "description": "metadata/en-US/description.txt",
+          "keywords": "metadata/default/keywords.txt",
+          "whats_new": "metadata/default/release_notes.txt"
+        },
+        "ko": {
+          "app_name": "metadata/default/name.txt",
+          "description": "metadata/ko/description.txt",
+          "keywords": "metadata/default/keywords.txt",
+          "whats_new": "metadata/default/release_notes.txt"
+        }
+      }
+    }
+  }
+}
