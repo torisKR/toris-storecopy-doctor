@@ -15,8 +15,10 @@ HELP = """StoreCopy Doctor: local marketplace copy draft checks
 Usage:
   python -B -m storecopy_doctor check PATH [--output text|json]
   python -B -m storecopy_doctor check PATH --output html
+  python -B -m storecopy_doctor check PATH --output line-review-json
   python -B -m storecopy_doctor compare BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor check-files CONFIG [--output text|json|html]
+  python -B -m storecopy_doctor check-files CONFIG --output line-review-json
   python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor plan-fastlane CONFIG
   python -B -m storecopy_doctor check-batch CONFIG [--output text|json]
@@ -47,6 +49,10 @@ limits and changed unscored details. Existing findings remain visible;
 a non-triggered gate does not mean the after draft is clean or approved.
 Check and check-files also support --output csv for metadata-only spreadsheet
 review (summary, field and finding rows; no copy, paths or free-text details).
+Check and check-files also support --output line-review-json to distinguish
+single terminal LF/CRLF from other CR/LF patterns in raw single-line fields.
+A terminal-removal projection is hypothetical budget metadata only; original
+findings and exit codes are unchanged. No copy or files are modified.
 Plan-fastlane emits a JSON file map for explicit local metadata roots and
 required locale labels without reading text. Exit 0 means plan creation only;
 run check-files separately. No Fastlane execution or effective metadata inference.
@@ -109,7 +115,8 @@ def parse_arguments(argv):
                 output = args[index]
             else:
                 output = token.split("=", 1)[1]
-            formats = ("text", "json") if args[0] == "check-batch" else ("text", "json", "html", "csv")
+            formats = (("text", "json") if args[0] == "check-batch" else
+                       ("text", "json", "html", "csv", "line-review-json"))
             if output not in formats:
                 raise UsageError()
         elif not literal and token.startswith("-"):
@@ -480,9 +487,10 @@ def main(argv=None):
             if command == "check-files":
                 from .file_adapter import load_file_manifest
 
-                report = build_report(load_file_manifest(path))
+                manifest = load_file_manifest(path)
             else:
-                report = build_report(load_manifest(path))
+                manifest = load_manifest(path)
+            report = build_report(manifest)
             if output == "json":
                 payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
                            + "\n").encode("ascii")
@@ -492,6 +500,12 @@ def main(argv=None):
                 payload = render_html(report).encode("utf-8")
             elif output == "csv":
                 payload = render_csv(report).encode("ascii")
+            elif output == "line-review-json":
+                from .line_review import build_line_review
+
+                review = build_line_review(manifest, report)
+                payload = (json.dumps(review, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
             else:
                 payload = render_text(report).encode("utf-8")
             status = 1 if report["findings"] else 0

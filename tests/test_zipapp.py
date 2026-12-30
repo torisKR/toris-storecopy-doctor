@@ -21,7 +21,7 @@ SOURCES = (
     "LICENSE", "storecopy_doctor/__init__.py", "storecopy_doctor/__main__.py",
     "storecopy_doctor/batch.py", "storecopy_doctor/batch_compare.py", "storecopy_doctor/cli.py", "storecopy_doctor/compare.py", "storecopy_doctor/fastlane_plan.py",
     "storecopy_doctor/file_adapter.py",
-    "storecopy_doctor/handoff.py", "storecopy_doctor/html_report.py", "storecopy_doctor/parser.py", "storecopy_doctor/policy.py",
+    "storecopy_doctor/handoff.py", "storecopy_doctor/html_report.py", "storecopy_doctor/line_review.py", "storecopy_doctor/parser.py", "storecopy_doctor/policy.py",
 )
 BOOTSTRAP = b"from storecopy_doctor.cli import main\n\nraise SystemExit(main())\n"
 ENTRIES = sorted((*SOURCES, "__main__.py"))
@@ -149,10 +149,10 @@ class ZipappContract(unittest.TestCase):
         before=snapshot(self.caller)
         examples=self.caller/"examples"
         calls=[["--help"],["--version"],[],["bad-command"],["check"],["compare"],["check-files"],["compare-files"]]
-        for cmd,paths in (("check",(examples/"clean.json",examples/"findings.json",invalid)),
+        for cmd,paths in (("check",(examples/"clean.json",examples/"findings.json",examples/"line-review/inline.json",invalid)),
                           ("check-files",(examples/"files/config.json",examples/"files/before.json",invalid))):
             for path in paths:
-                for mode in (None,"text","json","html"):
+                for mode in (None,"text","json","html","line-review-json"):
                     calls.append([cmd,str(path)]+([] if mode is None else ["--output",mode]))
         pairs=(("compare",examples/"gate/before.json",examples/"gate/improved.json"),
                ("compare",examples/"gate/before.json",examples/"gate/worsened.json"),

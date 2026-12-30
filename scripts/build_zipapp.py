@@ -26,6 +26,7 @@ SOURCES = (
     "storecopy_doctor/file_adapter.py",
     "storecopy_doctor/handoff.py",
     "storecopy_doctor/html_report.py",
+    "storecopy_doctor/line_review.py",
     "storecopy_doctor/parser.py",
     "storecopy_doctor/policy.py",
 )

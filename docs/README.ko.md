@@ -50,6 +50,47 @@ python -B -m storecopy_doctor check-files examples/files/config.json --output cs
 
 CSV는 `check`와 `check-files`에서만 지원합니다. 비교와 비교 게이트는 기존 텍스트/JSON으로 유지되며 기본 출력·JSON·텍스트·HTML도 변경되지 않습니다.
 
+## 한 줄 문구의 줄바꿈을 원문 공개 없이 검토하기
+
+제목이나 짧은 설명에서 `SINGLE_LINE_BREAK`가 발생하면 파일 끝의
+개행인지, 본문 중간 또는 여러 개행인지 구분해 검토할 수 있습니다.
+Fastlane 형태의 파일이라도 소비자가 다를 수 있습니다.
+[F-Droid의 읽기 코드](https://github.com/f-droid/fdroidserver/blob/master/fdroidserver/update.py)는 이름·요약의 끝 개행을 제거하지만,
+[Fastlane Supply](https://github.com/fastlane/fastlane/blob/master/supply/lib/supply/uploader.rb)는 등록 문구의 UTF-8 원문을 읽습니다. 따라서 원문을 일괄 정규화하거나
+실제 스토어 거절로 단정하지 않습니다. 기존 원문 검사는 그대로 유지합니다.
+
+```sh
+python -B -m storecopy_doctor check examples/line-review/inline.json --output line-review-json
+python -B -m storecopy_doctor check-files examples/files/before.json --output line-review-json
+```
+
+첫 [가상 예시](../examples/line-review/inline.json)는 **기존 발견 사항
+8개, 검토 필드 7개, 가정 계산 4개**, 종료 코드 1입니다. 두 번째 예시는
+개행 검토 대상은 없지만 다른 발견 사항 4개가 있으므로 종료 코드 1입니다.
+기존 발견 사항을 숨기거나 파일을 수정하지 않으며 `check-files`가 읽은
+기존 명시적 매핑의 원문 모델만 사용하므로 파일 추가 조회·탐색은 없습니다.
+
+- 별도 JSON `schema_version: 1`, `report_type: "single_line_break_review"`에
+  기존 프로필·상태·코드별 발견 개수와 `rows`를 제공합니다. 기존
+  `SINGLE_LINE_BREAK` 필드만 스토어/언어/필드순으로 정렬하며 필수·공백,
+  원문 예산 측정값, CR/LF/CRLF 개수와 개행 시퀀스 수(CRLF는 하나)를
+  기록합니다. 기존 입력 제한 및 현재 프로필상 최대 320개 행을 적용합니다.
+- `classification`은 `single_terminal_lf`(끝 LF 한 개),
+  `single_terminal_crlf`(끝 CRLF 한 개), `single_terminal_cr`(끝 CR 한 개),
+  `nonterminal_single`(끝이 아닌 개행 한 개), `multiple_or_mixed`(여러 개행)입니다.
+  줄바꿈 허용 필드, 끝 CR 한 개, 중간 또는 여러 개행에는 가정 계산을 하지 않습니다.
+- 다른 CR/LF가 없고 끝 LF 또는 CRLF 한 개만 있을 때만 `projection`을
+  제공합니다(나머지는 null). 해당 끝 개행 하나만 제거한다는 명시적
+  가정에 따른 제거 코드 포인트 수, 공백 여부, 코드 포인트/UTF-16/UTF-8
+  측정값 및 `budget_state`(`blank_not_measured`, `over_local_budget`,
+  `under_local_budget`, `within_local_budget`)만 표시합니다. 다른 문자나
+  공백을 제거하거나 전체 발견 사항·이름 비교·게이트·스토어 동작을 재판정하지 않습니다.
+- 기존 발견 사항을 숨기지 않고 종료 코드 0/1/2를 그대로 유지하는
+  메타데이터 검토 보조 기능입니다. 모든 파일에 대한 개행 제거 권고가
+  아니며 원문·경로·자유 형식 진단은 출력하지 않습니다. `check`와
+  `check-files`에만 선택적으로 적용하고 기존 텍스트/JSON/CSV/HTML
+  스키마 및 비교·게이트는 변경하지 않습니다.
+
 ## 오프라인 Python 단일 파일 만들기
 
 팀에서 소스 폴더를 매번 함께 들고 다니지 않고 단일 파일로 실행하려면 신뢰할 수 있는 StoreCopy Doctor 소스에서 직접 `.pyz`를 만드세요.
@@ -67,7 +108,7 @@ python -B dist/storecopy-doctor.pyz check examples/clean.json --output json
 python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
 ```
 
-- 빌더는 명시적으로 허용한 12개 런타임 소스 모듈, MIT 라이선스와 고정 진입점만 포함합니다. 패키지 코드 실행, 폴더 자동 탐색, 패키지 설치나 외부 조회를 하지 않습니다. 설정 파일, 예시, 보고서, 캐시, 자격 증명, 체크아웃 메타데이터도 복사하지 않습니다. 신뢰할 수 있고 변경되지 않는 소스를 사용하세요. 허용 목록의 소스 바이트는 그대로 포함하며 콘텐츠 검사나 출처 인증을 대신하지 않습니다.
+- 빌더는 명시적으로 허용한 13개 런타임 소스 모듈, MIT 라이선스와 고정 진입점만 포함합니다. 패키지 코드 실행, 폴더 자동 탐색, 패키지 설치나 외부 조회를 하지 않습니다. 설정 파일, 예시, 보고서, 캐시, 자격 증명, 체크아웃 메타데이터도 복사하지 않습니다. 신뢰할 수 있고 변경되지 않는 소스를 사용하세요. 허용 목록의 소스 바이트는 그대로 포함하며 콘텐츠 검사나 출처 인증을 대신하지 않습니다.
 - 고정된 ZIP 날짜, 정렬된 ASCII 파일명, 일반 파일 메타데이터, 무압축 저장 방식으로 만듭니다. 동일한 소스 바이트를 사용하면 검증한 Python 런타임 간에도 결과 바이트가 같습니다. 줄바꿈 변환 또는 소스 수정으로 입력 바이트가 달라지면 아카이브도 달라집니다. 생성된 `.pyz`는 Git에서 무시하며 커밋하지 않습니다.
 - 출력은 명시적 새 `.pyz` 파일 하나입니다. 소문자 확장자, 영문·숫자·밑줄·하이픈·점으로 최대 100자, 첫 글자는 영문 또는 숫자이며 Windows 예약 파일명은 금지합니다. 기존 일반 부모 폴더를 지정하고 상대 경로는 호출 폴더 기준입니다. 이미 존재하는 파일·폴더·링크는 덮어쓰지 않습니다. 소스는 링크되지 않은 일반 파일이어야 하며 파일당 1 MiB/총 4 MiB를 제한합니다.
 - 완성된 아카이브를 메모리에서 만든 뒤 같은 출력 폴더의 임시 파일에 기록하고 배타적 하드링크로 공개합니다. 일반 하드링크를 지원하는 파일시스템(일반적인 Linux/macOS/NTFS 등)이 필요합니다. 지원하지 않으면 덮어쓰기 방식으로 대체하지 않고 종료 코드 2입니다. 검사 중 변경되지 않는 신뢰한 폴더를 사용하세요. 적대적 파일시스템 변경을 위한 샌드박스는 아닙니다. 파일시스템 오류 시 자신의 임시 파일 정리를 시도하며, 완전한 바이트를 기록한 뒤에만 최종 파일명을 생성합니다. 동시에 같은 이름으로 실행해도 먼저 만들어진 파일을 덮어쓰지 않습니다.
