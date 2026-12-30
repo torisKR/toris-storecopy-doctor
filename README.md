@@ -48,6 +48,53 @@ CSV cells contain only fixed or validated ASCII identifier tokens beginning with
 
 CSV is only supported by `check` and `check-files`; comparisons and their gates still use text or JSON. Existing default, JSON, text and HTML reports remain unchanged.
 
+## Review line breaks without opening every draft field
+
+A `SINGLE_LINE_BREAK` finding in a title or short description can come from
+an editor's final newline, an internal break, or multiple breaks. Different
+consumers of Fastlane-style metadata handle this differently: F-Droid's
+[metadata reader](https://github.com/f-droid/fdroidserver/blob/master/fdroidserver/update.py)
+strips end newlines from name/summary, while Fastlane Supply's
+[listing uploader](https://github.com/fastlane/fastlane/blob/master/supply/lib/supply/uploader.rb)
+reads raw UTF-8 listing text. That is why a shared source file must be
+reviewed for its intended consumer, not automatically trimmed or treated
+as a store rejection. The raw local check remains unchanged.
+
+```sh
+python -B -m storecopy_doctor check examples/line-review/inline.json --output line-review-json
+python -B -m storecopy_doctor check-files examples/files/before.json --output line-review-json
+```
+
+The first [fictional example](examples/line-review/inline.json) exits 1 with
+**8 original findings, 7 affected fields and 4 hypothetical projections**.
+The second exits 1 with four other original findings and zero affected fields.
+No original finding disappears and no file is edited. `check-files` uses its
+already selected file map; the report does not reread or discover files.
+
+- The separate JSON `schema_version: 1`, `report_type: "single_line_break_review"`
+  retains the original profile, status and original finding-code counts.
+  `rows` contains only fields with a raw `SINGLE_LINE_BREAK` finding, sorted
+  by store/locale/field. Each row has required/blank and raw budget metrics,
+  CR/LF/CRLF counts and sequence count (CRLF counts as one sequence). Existing
+  size and locale limits apply; at most 320 affected fields in this profile.
+- `classification` is `single_terminal_lf`, `single_terminal_crlf`,
+  `single_terminal_cr`, `nonterminal_single` or `multiple_or_mixed`.
+  A lone terminal CR, nonterminal break or multiple sequences get no
+  projection. Multiline fields are outside this report.
+- Only one LF or CRLF at the end, with no other CR or LF, gets `projection`
+  (otherwise null). Under the explicitly stated what-if assumption of removing
+  exactly that one ending, it reports removed code points, blank, local code
+  points/UTF-16 units/UTF-8 bytes, and `budget_state`: `blank_not_measured`,
+  `over_local_budget`, `under_local_budget` or `within_local_budget`.
+  It does not strip other characters, predict other finding identities,
+  compare names, re-evaluate the gate, or certify a store's treatment.
+- This is a metadata-only review aid, not a fix or recommendation to trim
+  every file. Original raw status and exit 0/1/2 stay authoritative even
+  if there are no affected fields, or a projected budget looks acceptable.
+  No raw copy, paths or free-form finding details are output. `check` and
+  `check-files` alone support this opt-in format; their default text, JSON,
+  CSV and HTML schemas, comparisons and gates remain unchanged.
+
 ## Build a portable offline Python archive
 
 If your team wants a single file to use without keeping the source checkout beside every draft, build a portable `.pyz` locally from the trusted StoreCopy Doctor source:
@@ -65,7 +112,7 @@ The archive itself still requires Python 3.9 or newer. It is source-only, not a 
 python -B /path/to/storecopy-doctor.pyz compare before.json after.json --fail-on new-or-worsened --output json
 ```
 
-- The build reads only the explicit twelve runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
+- The build reads only the explicit thirteen runtime modules in `storecopy_doctor/` and the MIT license, plus a fixed root entry point. It does not import package code, scan directories for files, install packages or fetch anything. No configuration files, examples, reports, caches, local credentials or checkout metadata are copied into the archive. Use a trusted, unchanging checkout; the allowlisted source bytes are included exactly, not content-inspected or authenticated.
 - The archive uses sorted ASCII member names, fixed ZIP timestamps and regular-file metadata, and stored (uncompressed) entries. Repeated builds from the same exact source bytes are byte-identical across the tested Python runtimes; line-ending conversion or source edits change input bytes and therefore the archive. No generated archive is committed (`*.pyz` is ignored).
 - Choose one explicit new, portable `.pyz` filename (lowercase extension, ASCII letters/digits/underscore/hyphen/dot, first character alphanumeric, at most 100 characters total, no reserved Windows device name). Its parent must already be an ordinary trusted directory. Relative output paths use the caller's directory. Existing files, directories or links are never overwritten. Source files must be unlinked ordinary files and are bounded at 1 MiB each/4 MiB total.
 - The complete archive is built in memory, then written to a temporary file in the destination directory and published with an exclusive hardlink. The destination filesystem must support ordinary hardlinks (e.g. the usual local Linux/macOS/NTFS filesystems); unsupported filesystems return exit 2 rather than use an overwriting fallback. Trusted, quiescent paths are required; this is not a sandbox for hostile concurrent changes. The builder attempts to clean up its own temp file on I/O failures; a final name is only published after the complete archive is written. No partial archive is intentionally published, and another concurrent builder cannot overwrite an already-created destination.
