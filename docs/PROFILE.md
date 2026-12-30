@@ -26,6 +26,22 @@ Fields marked required above form this tool's local draft completeness checklist
 
 Apple's official reference specifies plain text (with line breaks if needed) for description, not HTML. This local tool does not parse markup or check copy semantics; keep the actual description in the supported format. The single-line column is a local copy-hygiene convention rather than a general claim about store validation.
 
+## Separate opt-in Android release-note profile
+
+The listing-copy profile and its existing budgets are unchanged.
+`check-android-release-notes` uses report profile
+`storecopy-android-release-notes-local-2026-12-30` (schema version 1).
+Google's [release instructions](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en)
+allow multiline notes and specify 500 Unicode characters per language.
+The local estimate is 500 raw Unicode code points, without changing text;
+nonblank and blank notes over the cap are both over-limit findings. Blank
+uses Python `str.strip()`, a local convention, not Fastlane whitespace
+semantics. Expected locale coverage is explicitly user-defined, not a Play
+submission mandate.
+[Selection, schema, limits and first use](../README.md#check-the-selected-android-release-notes-before-a-release)
+are separate from listing maps and comparisons. No effective remote
+release, app content, eligibility, policy or store acceptance is verified.
+
 ## Exact length measures
 
 The input string is not altered. No normalization, trimming for measurement, translation, escaping-to-fit or grapheme segmentation is applied.

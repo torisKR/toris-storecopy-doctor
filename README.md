@@ -8,7 +8,7 @@ Offline, read-only checks for app and game store-listing copy on Google Play and
 
 ## Quick start
 
-Already have Fastlane metadata? [Run a complete first check and regression demo](docs/FIRST_FASTLANE_CHECK.md) from a fresh clone, then use the portable archive in your own project without Fastlane or store credentials. Keep separate before/after text trees; a file map is not a content snapshot.
+Already have Fastlane metadata? [Run a complete first check and regression demo](docs/FIRST_FASTLANE_CHECK.md) from a fresh clone, then use the portable archive in your own project without Fastlane or store credentials. Keep separate before/after text trees; a file map is not a content snapshot. For Android updates, [check a selected version’s release notes](#check-the-selected-android-release-notes-before-a-release) separately.
 
 Python 3.9 or newer. From this repository's root, no packages or account credentials are required.
 
@@ -210,6 +210,104 @@ File names are based on the upstream [Fastlane supply documentation](https://doc
 - This command uses file metadata only for at most 128 declared locale directories and 576 supported file references; it does not open or decode the text leaves. Observed file sizes must fit the existing 256,000-byte per-file and 4 MiB aggregate limits. It cannot establish valid encoding, code-point counts, copy findings or unchanged content. `check-files` performs the actual bounded reads and validates the generated map again.
 - Output is deterministic `file_schema_version: 1` JSON sorted by identifiers. It intentionally contains selected relative file references, unlike privacy-oriented check reports, but no original text or absolute paths. Keep the generated map beside the plan config (same physical parent). Use a new destination if redirecting stdout to avoid truncating an input; the planner itself never writes files. Use trusted, quiescent local directories, not a hostile concurrent filesystem.
 - Exit 0 means map prepared; invalid configuration, unsafe entries, limits or output failures give exit 2 and no map on input failure. The command has no output-format or regression-gate options. Run `check-files` or compare two explicitly prepared maps to obtain copy findings; no store approval, account access, build or submission is performed.
+
+## Check the selected Android release notes before a release
+
+The listing planner above deliberately ignores changelog folders. To catch a missed
+current-version note, a blank file, an unexpectedly used default, or a long
+translation, run the **separate** offline Android release-note gate with an
+explicit version code and expected locales. It only checks the note that the
+chosen local selection policy would select, not the whole historical archive.
+
+```sh
+# Fictional game, version 42; en-US has default.txt but no 42.txt.
+python -B -m storecopy_doctor check-android-release-notes examples/android-release-notes/exact.json --output json
+python -B -m storecopy_doctor check-android-release-notes examples/android-release-notes/allow-default.json --output json
+```
+
+The first command exits **1** (one `MISSING_VERSION_NOTE` for `en-US`).
+The second opts into default fallback, exits **0**, and reports one
+version-selected and one default-selected nonblank note. Use the first check
+when the release team expects a specific new note for every declared locale.
+Use either command directly in your trusted local CI; for a built portable
+archive replace `python -B -m storecopy_doctor` with
+`python -B storecopy-doctor.pyz`. Do not confuse an allowed fallback with a
+verified up-to-date translation or an approved store release.
+
+Save your own configuration next to the metadata tree:
+
+```json
+{
+  "release_notes_schema_version": 1,
+  "metadata_path": "metadata/android",
+  "version_code": 42,
+  "required_locales": ["ko-KR", "en-US"]
+}
+```
+
+- `version_code` is a JSON integer, 1–2,100,000,000
+  ([Android versionCode reference](https://developer.android.com/studio/publish/versioning)).
+  Specify it yourself; the command does not read app build configuration,
+  derive current track/version, inspect Fastfiles or guess locale eligibility.
+  Use 1–64 distinct explicit locale directory labels in the existing local
+  locale syntax. The optional `fallback_policy` is exactly `"exact-only"`
+  (default) or `"allow-default"`.
+- Look for `<metadata_path>/<locale>/changelogs/<version_code>.txt`.
+  Only in allow-default mode, when the version leaf genuinely does not
+  exist, look for the same locale's `default.txt`. A present blank, linked,
+  malformed, unreadable or otherwise unsafe version leaf never triggers
+  fallback. This matches the absent-exact path selection described by
+  [Fastlane supply](https://docs.fastlane.tools/actions/supply/#changelogs-whats-new)
+  and its [pinned uploader](https://github.com/fastlane/fastlane/blob/318b3346fce14503c20e040c93b1824cc534bc3b/supply/lib/supply/uploader.rb)
+  when allow-default is chosen; it does not reproduce Fastlane's actual
+  launch, skip options, remote track, version resolution or release state.
+  Exact-only mode is stricter, a local team choice.
+- Missing declared locale directory, missing changelogs directory, and missing
+  eligible selected leaf are distinct local findings (`MISSING_LOCALE`,
+  `MISSING_CHANGELOG_DIRECTORY`, `MISSING_VERSION_NOTE`). A selected
+  empty/whitespace-only note (`BLANK_NOTE`, Python `str.strip()` locally,
+  not an exact promise about another runtime's whitespace interpretation)
+  and a selected note over the local 500 raw Unicode code-point budget
+  (`OVER_LIMIT`) are also findings. Both findings can apply to a long blank
+  note; exactly 500 passes the length budget. Multiple lines, CRLF, terminal
+  whitespace, combining sequences and emoji are counted raw, not normalized
+  or trimmed for measurement. Google Play documents 500 Unicode characters
+  per language in its [release instructions](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en);
+  the local code-point convention is an estimate, not its verified remote
+  counting algorithm. This check does not judge content or promotional text.
+- The explicit configuration uses the existing strict UTF-8/no-BOM,
+  duplicate-key and 4 MiB JSON limits. The root must be an existing ordinary
+  relative directory below the configuration's physical parent; the complete
+  candidate references use the existing portable 512-character, 16-component
+  and 128-character-per-component limits. No directory listing, historical
+  changelog scan, unselected fallback read, links/reparse descendants or
+  hardlinked text leaves. At most 64 selected text files are read, each
+  256,000 bytes/64,000 code points, aggregate 4 MiB. Text is strictly
+  UTF-8 without BOM. Missing declared locations are review findings only
+  under a valid root; unsafe locations and selected file failures are
+  invalid input, not missing or ignored. Use trusted, quiescent local
+  directories, not a hostile concurrently changing filesystem.
+- Text (default) or JSON only. JSON has `schema_version: 1`,
+  `report_type: "android_release_notes"`, version code, chosen fallback
+  policy, local budget and `store_acceptance_checked: false`. Sorted
+  locale rows identify version/default/no selection, present/blank/missing
+  state, raw code points, UTF-16 units and UTF-8 bytes (null when not measured).
+  Summary counts and finding codes contain no copy or input paths. At most
+  64 rows and 128 findings. Exit **0** no local findings, **1** local
+  findings, **2** invalid input/output failure; invalid input produces no
+  partial report. This command does not change listing reports, run Fastlane,
+  write source files, generate/trim translations, access an account or make
+  a network request. The coverage policy is yours, not a universal
+  Play-required-locale rule.
+
+For full-history validation including images and other metadata,
+[validate-fastlane-supply-metadata](https://github.com/ashutoshgngwr/validate-fastlane-supply-metadata)
+already provides an offline option. Its changelog validation at
+[pinned c8857fd](https://github.com/ashutoshgngwr/validate-fastlane-supply-metadata/blob/c8857fdbbd3e00f9a5cbe8604bcecfa95ce8fef8/main.go)
+scans the archive's files and checks their trimmed rune counts. Here the
+distinct workflow is an explicitly selected version and local expected-locale
+coverage with an observable fallback decision; unrelated historical files
+are ignored.
 
 ## Prepare a required-field handoff checklist
 

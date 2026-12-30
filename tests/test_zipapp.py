@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/build_zipapp.py"
 SOURCES = (
     "LICENSE", "storecopy_doctor/__init__.py", "storecopy_doctor/__main__.py",
+    "storecopy_doctor/android_release_notes.py",
     "storecopy_doctor/batch.py", "storecopy_doctor/batch_compare.py", "storecopy_doctor/cli.py", "storecopy_doctor/compare.py", "storecopy_doctor/fastlane_plan.py",
     "storecopy_doctor/file_adapter.py",
     "storecopy_doctor/handoff.py", "storecopy_doctor/html_report.py", "storecopy_doctor/line_review.py", "storecopy_doctor/parser.py", "storecopy_doctor/policy.py",
@@ -163,6 +164,11 @@ class ZipappContract(unittest.TestCase):
                 for gate in (None,"after","new-or-worsened"):
                     calls.append([cmd,str(left),str(right)]+([] if mode is None else ["--output",mode])
                                  +([] if gate is None else ["--fail-on",gate]))
+        for path in (examples/"android-release-notes/exact.json",
+                     examples/"android-release-notes/allow-default.json", invalid):
+            for mode in (None, "text", "json"):
+                calls.append(["check-android-release-notes", str(path)]
+                             + ([] if mode is None else ["--output", mode]))
         calls.extend((["compare",str(examples/"gate/before.json"),str(scope),"--fail-on=new-or-worsened","--output=json"],
                       ["compare",str(invalid),str(examples/"gate/before.json"),"--output=json"],
                       ["compare-files",str(examples/"files/before.json"),str(invalid),"--output=json"],
