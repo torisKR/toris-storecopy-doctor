@@ -36,7 +36,7 @@ The builder refuses to overwrite an existing archive.
 
 <!-- tested: setup -->
 ```sh
-python -B -c "from pathlib import Path; import shutil; root=Path('../storecopy-first-use'); root.mkdir(); shutil.copytree('examples/fastlane', root/'before'/'fastlane'); shutil.copytree('examples/fastlane', root/'after'/'fastlane')"
+python -B -c "from pathlib import Path; import shutil; root=Path('../storecopy-first-use'); root.mkdir(); shutil.copytree('examples/fastlane', root/'before'/'fastlane'); shutil.copytree('examples/fastlane', root/'after'/'fastlane'); shutil.copytree('examples/shared-apple', root/'shared-apple')"
 python -B scripts/build_zipapp.py --output ../storecopy-first-use/storecopy-doctor.pyz
 ```
 
@@ -53,7 +53,8 @@ The working directory is now a separate practice project, not the tool
 repository. The two copies each contain the same fictional
 [Fastlane plan config](../examples/fastlane/config.json) and text files.
 Only the tool archive is needed at runtime; the source checkout need
-not be alongside the practice project.
+not be alongside the practice project. The separate shared-Apple text
+example was also copied for the optional recipe below.
 
 ## 2. Save a clean before map / 변경 전 기준본
 
@@ -193,3 +194,48 @@ and [Deliver localized metadata](https://docs.fastlane.tools/actions/deliver/#lo
 then the [full planner contract](../README.md#plan-a-file-map-from-existing-fastlane-metadata).
 All examples and reports are local and synthetic; no actual submission or
 third-party outreach is involved.
+
+## Shared App Store text
+
+[Fastlane Deliver](https://docs.fastlane.tools/actions/deliver/#default-values)
+supports a special `metadata/default` folder. The StoreCopy plan deliberately
+does not resolve that fallback. Instead, when you have **reviewed and
+chosen** the same source text for multiple actual locale labels, use an
+[explicit file map](../examples/shared-apple/config.json). This fictional
+update selects shared name, keywords and release notes from three files,
+and gives `en-US` and `ko` their own descriptions. Do not declare
+`default` as a locale. Each relative path is anchored beside the map:
+no copy of the shared text into every language folder is necessary.
+
+Fastlane의 `metadata/default`는 실제 언어 폴더가 아닙니다. 각 언어에서
+공유할 문구를 직접 확인한 경우, 예시 매핑처럼 `en-US`와 `ko`가 같은
+이름·키워드·변경 내역 파일을 가리키게 하고 설명만 각 언어로 지정하세요.
+StoreCopy는 실제 Fastlane 설정 병합, 원격 App Store Connect 언어 목록,
+기본 언어 표시 방식 또는 번역 품질을 판단하지 않습니다.
+
+Step 1 copied this example into the practice project's `shared-apple`
+folder, so you can run these from `storecopy-first-use` without the source:
+
+<!-- tested: sharedarchive -->
+```sh
+python -B storecopy-doctor.pyz check-files shared-apple/config.json --output json
+python -B storecopy-doctor.pyz plan-handoff shared-apple/config.json --mode files --output json
+```
+
+Alternatively, from the original source checkout:
+
+<!-- tested: sharedsource -->
+```sh
+python -B -m storecopy_doctor check-files examples/shared-apple/config.json --output json
+python -B -m storecopy_doctor plan-handoff examples/shared-apple/config.json --mode files --output json
+```
+
+Both checks exit **0**, with 2 supplied listings, 8 measured fields,
+0 findings and 0 handoff tasks. This verifies only the explicitly selected
+local text; a shared reference does not establish an up-to-date translation,
+effective Fastlane inheritance or store acceptance. No account access or
+remote query is made.
+
+두 명령 모두 종료 코드 **0**입니다. 등록 항목 2개, 측정 필드 8개,
+로컬 발견 사항 0개, 번역 인계 작업 0개입니다. 실제 공유 원문과 언어별
+선택이 적절한지 별도로 검토하세요. 실제 배포나 심사 판정이 아닙니다.

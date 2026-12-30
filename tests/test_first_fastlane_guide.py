@@ -14,7 +14,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/FIRST_FASTLANE_CHECK.md"
-SECTIONS = ("setup", "version", "before", "edit", "after", "gate", "restore")
+SECTIONS = ("setup", "version", "before", "edit", "after", "gate", "restore",
+            "sharedarchive", "sharedsource")
 MAP_COMMAND = "python -B -c"
 EXPECTED_FINDINGS = (
     ("OVER_LIMIT", "app_store", "ko", "keywords"),
@@ -54,6 +55,7 @@ class FirstFastlaneGuide(unittest.TestCase):
         shutil.copytree(ROOT / "storecopy_doctor", self.donor / "storecopy_doctor")
         shutil.copytree(ROOT / "scripts", self.donor / "scripts")
         shutil.copytree(ROOT / "examples/fastlane", self.donor / "examples/fastlane")
+        shutil.copytree(ROOT / "examples/shared-apple", self.donor / "examples/shared-apple")
         shutil.copyfile(ROOT / "LICENSE", self.donor / "LICENSE")
         self.app = self.parent / "storecopy-first-use"
         self.env = dict(os.environ)
@@ -76,6 +78,8 @@ class FirstFastlaneGuide(unittest.TestCase):
 
     def test_documented_portable_recipe_regression_snapshot_and_restore(self):
         source_before = snapshot(self.donor)
+        shared_source = self.stage("sharedsource", [0, 0], cwd=self.donor)
+        self.assertEqual(source_before, snapshot(self.donor))
         self.stage("setup", [0, 0], cwd=self.donor)
         self.assertEqual(source_before, snapshot(self.donor))
         archive = self.app / "storecopy-doctor.pyz"
@@ -89,6 +93,7 @@ class FirstFastlaneGuide(unittest.TestCase):
                 if member != "__main__.py":
                     self.assertEqual(z.read(member), (self.donor / member).read_bytes())
             self.assertNotIn("examples/fastlane/config.json", z.namelist())
+            self.assertNotIn("examples/shared-apple/config.json", z.namelist())
         shutil.rmtree(self.donor)
         self.assertFalse(self.donor.exists())
         self.assertRegex(self.stage("version", [0])[0].strip(), rb"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -166,6 +171,34 @@ class FirstFastlaneGuide(unittest.TestCase):
                           result["gate"]["exit_code"]), (0, 0, 0))
         self.assertEqual(frozen_before, snapshot(before))
         self.assertEqual(snapshot(before / "metadata", False), snapshot(after / "metadata", False))
+        self.assertEqual(archive.read_bytes(), archive_bytes)
+        self.assertFalse(self.donor.exists())
+
+        shared = self.app / "shared-apple"
+        shared_before = snapshot(shared)
+        self.assertEqual(len(shared_before), 6)
+        config = json.loads((shared / "config.json").read_bytes())
+        listings = config["stores"]["app_store"]["listings"]
+        self.assertEqual(len(listings), 2)
+        for key, name in (("app_name", "name.txt"), ("keywords", "keywords.txt"),
+                          ("whats_new", "release_notes.txt")):
+            self.assertEqual({listing[key] for listing in listings.values()},
+                             {"metadata/default/" + name})
+        self.assertEqual({"metadata/en-US/description.txt", "metadata/ko/description.txt"},
+                         {listing["description"] for listing in listings.values()})
+        shared_archive = self.stage("sharedarchive", [0, 0])
+        self.assertEqual(shared_source, shared_archive)
+        copy_report, task_report = map(json.loads, shared_archive)
+        self.assertEqual((copy_report["summary"]["listings"],
+                          copy_report["summary"]["fields_measured"],
+                          copy_report["summary"]["findings"]), (2, 8, 0))
+        self.assertEqual((task_report["summary"]["required_field_slots"],
+                          task_report["summary"]["present_nonblank_slots"],
+                          task_report["summary"]["tasks"],
+                          task_report["summary"]["original_findings"]), (8, 8, 0, 0))
+        self.assertEqual(copy_report["findings"], [])
+        self.assertEqual(task_report["tasks"], [])
+        self.assertEqual(shared_before, snapshot(shared))
         self.assertEqual(archive.read_bytes(), archive_bytes)
         self.assertFalse(self.donor.exists())
 
