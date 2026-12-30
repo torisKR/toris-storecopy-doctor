@@ -1,0 +1,10 @@
+{
+  "release_notes_schema_version": 1,
+  "metadata_path": "metadata/android",
+  "version_code": 42,
+  "required_locales": [
+    "ko-KR",
+    "en-US"
+  ],
+  "fallback_policy": "allow-default"
+}

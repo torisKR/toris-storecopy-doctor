@@ -21,6 +21,7 @@ Usage:
   python -B -m storecopy_doctor check-files CONFIG --output line-review-json
   python -B -m storecopy_doctor compare-files BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor plan-fastlane CONFIG
+  python -B -m storecopy_doctor check-android-release-notes CONFIG [--output text|json]
   python -B -m storecopy_doctor check-batch CONFIG [--output text|json]
   python -B -m storecopy_doctor compare-batch BEFORE AFTER [--output text|json]
   python -B -m storecopy_doctor plan-handoff PATH --mode inline|files [--output text|json]
@@ -56,6 +57,8 @@ findings and exit codes are unchanged. No copy or files are modified.
 Plan-fastlane emits a JSON file map for explicit local metadata roots and
 required locale labels without reading text. Exit 0 means plan creation only;
 run check-files separately. No Fastlane execution or effective metadata inference.
+Check-android-release-notes checks explicit locale coverage for one version code,
+with optional default fallback. Local raw budget only; no store or Fastlane run.
 Check-batch summarizes 1 to 8 explicit local drafts. Exit 1 means any draft
 has local findings; invalid input in any draft produces no batch summary.
 Compare-batch pairs explicit draft IDs with the same local scope per draft.
@@ -80,7 +83,8 @@ def parse_arguments(argv):
                 ["plan-fastlane", "--help"], ["plan-fastlane", "-h"],
                 ["check-batch", "--help"], ["check-batch", "-h"],
                 ["compare-batch", "--help"], ["compare-batch", "-h"],
-                ["plan-handoff", "--help"], ["plan-handoff", "-h"]):
+                ["plan-handoff", "--help"], ["plan-handoff", "-h"],
+                ["check-android-release-notes", "--help"], ["check-android-release-notes", "-h"]):
         return "help", None, None, None
     if args == ["--version"]:
         return "version", None, None, None
@@ -94,7 +98,8 @@ def parse_arguments(argv):
         if len(paths) != 1 or not paths[0] or (not literal and paths[0].startswith("-")):
             raise UsageError()
         return "plan-fastlane", Path(paths[0]), None, None
-    if not args or args[0] not in ("check", "compare", "check-files", "compare-files", "check-batch", "compare-batch"):
+    if not args or args[0] not in ("check", "compare", "check-files", "compare-files", "check-batch",
+                                   "compare-batch", "check-android-release-notes"):
         raise UsageError()
     if args[0] in ("compare", "compare-files", "compare-batch"):
         return parse_compare_arguments(args)
@@ -115,7 +120,7 @@ def parse_arguments(argv):
                 output = args[index]
             else:
                 output = token.split("=", 1)[1]
-            formats = (("text", "json") if args[0] == "check-batch" else
+            formats = (("text", "json") if args[0] in ("check-batch", "check-android-release-notes") else
                        ("text", "json", "html", "csv", "line-review-json"))
             if output not in formats:
                 raise UsageError()
@@ -425,6 +430,22 @@ def main(argv=None):
             return error(f"Invalid batch: {exc}")
         except Exception:
             return error("Could not prepare the local batch report.")
+    elif command == "check-android-release-notes":
+        from .android_release_notes import check_release_notes, render_release_notes_text
+        from .parser import ManifestError
+
+        try:
+            report = check_release_notes(path)
+            if output == "json":
+                payload = (json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False)
+                           + "\n").encode("ascii")
+            else:
+                payload = render_release_notes_text(report).encode("ascii")
+            status = 1 if report["findings"] else 0
+        except ManifestError as exc:
+            return error(f"Invalid Android release-note input: {exc}")
+        except Exception:
+            return error("Could not prepare the local Android release-note report.")
     elif command == "plan-fastlane":
         from .fastlane_plan import plan_fastlane
         from .parser import ManifestError

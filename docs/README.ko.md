@@ -8,6 +8,8 @@ Google Play와 App Store에 등록할 앱·게임의 소개 문구를 로컬에�
 
 ## 시작하기
 
+Android 업데이트는 [선택한 버전의 변경 내역](#android-출시-전-선택한-버전의-변경-내역-검사)도 별도로 검사할 수 있습니다.
+
 이미 Fastlane 문구 파일을 관리 중이라면 [새 복제본부터 실제 검사·회귀 실습까지](FIRST_FASTLANE_CHECK.md) 따라 하세요. 계정이나 Fastlane 설치 없이 단일 파일로 자신의 앱 폴더에서 검사할 수 있습니다. 변경 전후 원문 폴더는 별도로 보관하세요. 파일 매핑은 원문 스냅샷이 아닙니다.
 
 Python 3.9 이상에서 저장소 루트로 이동해 실행하세요. 별도 패키지 설치가 필요하지 않습니다.
@@ -168,6 +170,80 @@ python -B -m storecopy_doctor check-files examples/fastlane/local-map.json --out
 - 최대 128개 지정 언어 폴더와 576개 지원 파일 참조의 파일 메타데이터만 조회하며 문구 파일을 열거나 디코딩하지 않습니다. 파일 크기 정보는 기존 파일당 256,000바이트/총합 4 MiB 제한을 따릅니다. UTF-8 유효성, 코드 포인트, 문구 발견 사항은 별도 `check-files`로 확인해야 합니다.
 - 출력은 정렬된 `file_schema_version: 1` JSON입니다. 일반 검사 보고서와 달리 의도적으로 선택된 상대 경로를 포함하지만 원문이나 절대 경로는 없습니다. 매핑을 저장할 때 계획 JSON의 실제 부모와 같은 폴더의 **새 파일명**을 쓰세요. 도구 자체는 파일을 쓰지 않습니다. 신뢰할 수 있고 변경되지 않는 로컬 폴더에서 사용하세요.
 - 매핑 생성 성공은 종료 코드 0이며 문구 검사 성공을 뜻하지 않습니다. 잘못된 설정·경로·제한·출력 오류는 2이고 입력 실패에는 부분 매핑이 없습니다. 이 명령에는 보고서 형식이나 비교 게이트 옵션이 없습니다. 실제 문구 검사는 `check-files`, 비교는 명시적으로 생성한 매핑 두 개를 `compare-files`에 지정하세요. 계정 접근, 외부 조회, 빌드, 배포, 심사 승인 판단을 하지 않습니다.
+
+## Android 출시 전 선택한 버전의 변경 내역 검사
+
+위의 스토어 문구 매핑은 변경 이력 폴더를 읽지 않습니다. 이번 출시 버전의
+변경 내역 누락, 빈 파일, 기본값 대체, 지나치게 긴 번역을 찾으려면
+**별도 로컬 검사**에 버전 코드와 직접 정한 언어를 지정하세요.
+
+```sh
+# 창작 예시 게임 버전 42: en-US는 42.txt 없이 default.txt만 있습니다.
+python -B -m storecopy_doctor check-android-release-notes examples/android-release-notes/exact.json --output json
+python -B -m storecopy_doctor check-android-release-notes examples/android-release-notes/allow-default.json --output json
+```
+
+첫 명령은 `en-US`의 `MISSING_VERSION_NOTE` 1개로 종료 코드 **1**,
+둘째 명령은 기본값 대체를 허용해 버전 파일 1개, 기본값 파일 1개를
+선택하고 종료 코드 **0**입니다. 매번 출시용 언어별 변경 내역이 필요한
+팀이라면 첫 방식으로 검사하세요. 단일 실행 파일을 만들었다면
+`python -B -m storecopy_doctor` 대신 `python -B storecopy-doctor.pyz`를
+사용할 수 있습니다. 기본값 선택은 최신 번역이나 실제 스토어 승인을
+뜻하지 않습니다.
+
+자신의 메타데이터 상위 폴더에 저장할 설정 예시:
+
+```json
+{
+  "release_notes_schema_version": 1,
+  "metadata_path": "metadata/android",
+  "version_code": 42,
+  "required_locales": ["ko-KR", "en-US"]
+}
+```
+
+- 버전 코드는 1~2,100,000,000 범위의 JSON 정수로 직접 지정합니다
+  ([Android 공식 버전 안내](https://developer.android.com/studio/publish/versioning)).
+  기존 언어 라벨 형식의 중복 없는 1~64개 폴더명을 지정합니다.
+  선택값 `fallback_policy`는 기본 `"exact-only"` 또는
+  `"allow-default"`입니다. 실제 출시 트랙과 버전을 추측하지 않습니다.
+- 언어별 `changelogs/<version_code>.txt`를 우선 검사합니다.
+  allow-default에서 버전 파일이 정말 없을 때만 같은 폴더의
+  `default.txt`를 선택합니다. 존재하지만 빈 파일이거나 링크·읽기
+  오류·잘못된 인코딩 등이 있으면 대체값으로 넘어가지 않습니다.
+  [Fastlane Supply 문서](https://docs.fastlane.tools/actions/supply/#changelogs-whats-new)와
+  [고정된 업로더 소스](https://github.com/fastlane/fastlane/blob/318b3346fce14503c20e040c93b1824cc534bc3b/supply/lib/supply/uploader.rb)의
+  파일 선택 방식만 참고하며 실제 Fastlane 실행이나 배포 상태를
+  재현하지 않습니다.
+- 언어 폴더 없음, 변경 이력 폴더 없음, 선택할 파일 없음을 각각
+  `MISSING_LOCALE`, `MISSING_CHANGELOG_DIRECTORY`, `MISSING_VERSION_NOTE`로
+  구분합니다. 선택 파일이 비어 있거나 공백뿐이면 `BLANK_NOTE`(Python
+  로컬 공백 기준), 원시 유니코드 코드 포인트가 500개 초과면
+  `OVER_LIMIT`입니다. 둘 다 해당할 수 있고 정확히 500개는 길이
+  검사에 통과합니다. 여러 줄, CRLF, 마지막 개행, 이모지, 결합문자를
+  수정하거나 정규화하지 않고 셉니다.
+  [Google Play 공식 출시 안내](https://support.google.com/googleplay/android-developer/answer/9859348?hl=ko)는
+  언어별 유니코드 문자 500개를 명시합니다. 로컬 코드 포인트 측정은
+  실제 스토어의 계산 방식이나 콘텐츠 정책 승인을 보장하지 않습니다.
+- 설정 파일의 물리적 부모 아래의 기존 평범한 상대 경로 규칙과
+  JSON·UTF-8 제한을 재사용합니다. 선택 파일 최대 64개, 각각
+  256,000바이트 및 코드 포인트 64,000개, 합계 4MiB입니다.
+  링크, 재분석 지점, 하드링크 텍스트, BOM, 잘못된 인코딩, 비정상
+  파일은 오류입니다. 신뢰할 수 있고 실행 중 변경되지 않는 로컬
+  폴더에서만 사용하세요. 과거 버전·미지정 언어·선택되지 않은 기본
+  파일은 탐색하거나 읽지 않습니다.
+- 텍스트(기본) 또는 JSON 출력만 지원합니다. 언어별 버전 파일/기본값/
+  미선택, 상태·측정값 및 발견 코드만 출력하고 원문·경로는 포함하지
+  않습니다. 0은 로컬 발견 없음, 1은 발견 있음, 2는 입력/출력
+  오류이며 입력 실패에는 부분 결과가 없습니다. 기존 스토어 문구
+  검사와 별개입니다. 언어별 필수 변경 내역은 팀 설정이지 Play의
+  보편적 필수 조건이 아닙니다. 파일 수정, 번역 생성, Fastlane·스토어
+  실행, 계정·네트워크 접근은 하지 않습니다.
+
+전체 과거 변경 내역과 이미지까지 검사하는
+[validate-fastlane-supply-metadata](https://github.com/ashutoshgngwr/validate-fastlane-supply-metadata)와
+달리 이 기능은 명시한 출시 버전과 언어, 선택된 기본값만 확인합니다.
+다른 버전의 과거 변경 내역은 이번 검사 범위에 포함되지 않습니다.
 
 ## 번역 담당자용 필수 문구 작업 목록
 

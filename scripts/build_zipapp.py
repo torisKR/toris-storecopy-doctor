@@ -18,6 +18,7 @@ SOURCES = (
     "LICENSE",
     "storecopy_doctor/__init__.py",
     "storecopy_doctor/__main__.py",
+    "storecopy_doctor/android_release_notes.py",
     "storecopy_doctor/batch.py",
     "storecopy_doctor/batch_compare.py",
     "storecopy_doctor/cli.py",
