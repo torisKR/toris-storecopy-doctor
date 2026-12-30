@@ -140,6 +140,15 @@ def _measure(store, locale, field, rule, required, listing, findings):
     }
 
 
+def _required_for_listing(store, field, rule, config):
+    """The one local required-field rule, shared by checks and handoff tasks."""
+    return rule.required or (
+        store == "app_store"
+        and field == "whats_new"
+        and config.get("release_type") == "update"
+    )
+
+
 def build_report(manifest: dict) -> dict:
     """Return a deterministic, content-free local report from validated input.
 
@@ -164,11 +173,7 @@ def build_report(manifest: dict) -> dict:
         for locale in sorted(listings):
             listing = listings[locale]
             for field, rule in sorted(_FIELDS[store].items()):
-                required = rule.required or (
-                    store == "app_store"
-                    and field == "whats_new"
-                    and config.get("release_type") == "update"
-                )
+                required = _required_for_listing(store, field, rule, config)
                 fields.append(_measure(
                     store, locale, field, rule, required, listing, findings
                 ))

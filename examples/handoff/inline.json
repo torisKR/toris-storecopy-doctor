@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "stores": {
+    "google_play": {
+      "required_locales": [
+        "ko-KR",
+        "en-US"
+      ],
+      "listings": {
+        "ko-KR": {
+          "app_name": "별빛 기록",
+          "short_description": "",
+          "full_description": "하루의 별빛을 기록하세요."
+        },
+        "ja-JP": {
+          "app_name": "星の記録"
+        }
+      }
+    },
+    "app_store": {
+      "required_locales": [
+        "ko",
+        "en-US"
+      ],
+      "release_type": "update",
+      "listings": {
+        "ko": {
+          "app_name": "다른 기록",
+          "keywords": "한한한한한한한한한한한한한한한한한한한한한한한한한한한한한한한한한한"
+        }
+      }
+    }
+  },
+  "name_pairs": [
+    {
+      "google_play": "ko-KR",
+      "app_store": "ko"
+    }
+  ]
+}
